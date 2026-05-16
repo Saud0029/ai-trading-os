@@ -1,6 +1,6 @@
 const BASE = '/api'
 
-// ── Shared ─────────────────────────────────────────────────────────────────
+// ── Health ─────────────────────────────────────────────────────────────────
 
 export type ServiceStatus = 'ok' | 'degraded' | 'error' | 'unknown'
 
@@ -87,6 +87,42 @@ export interface PnLSummary {
   total_trade_count: number
 }
 
+// ── Strategies ─────────────────────────────────────────────────────────────
+
+export type StrategyState = 'running' | 'paused' | 'stopped' | 'error'
+
+export interface StrategyMetrics {
+  strategy_id: string
+  impl: string
+  symbol: string
+  timeframe: string
+  state: StrategyState
+  params: Record<string, unknown>
+  total_trades: number
+  win_rate: number
+  total_profit: string
+  max_drawdown: string
+  profit_factor: number
+  sharpe_ratio: number
+  avg_trade: string
+}
+
+export interface StrategyCreateRequest {
+  impl: string
+  symbol: string
+  timeframe?: string
+  params?: Record<string, unknown>
+  max_open_trades?: number
+}
+
+export interface StrategySignal {
+  strategy_id: string
+  action: 'buy' | 'sell' | 'hold'
+  symbol: string
+  confidence: number
+  metadata: Record<string, unknown>
+}
+
 // ── HTTP client ────────────────────────────────────────────────────────────
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -95,6 +131,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   })
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
 
@@ -123,5 +160,19 @@ export const api = {
 
   pnl: {
     summary: () => request<PnLSummary>('/pnl/summary'),
+  },
+
+  strategies: {
+    list: () => request<StrategyMetrics[]>('/strategies'),
+    available: () => request<string[]>('/strategies/available'),
+    leaderboard: () => request<StrategyMetrics[]>('/strategies/leaderboard'),
+    create: (body: StrategyCreateRequest) =>
+      request<StrategyMetrics>('/strategies', { method: 'POST', body: JSON.stringify(body) }),
+    get: (id: string) => request<StrategyMetrics>(`/strategies/${id}`),
+    stop: (id: string) => request<StrategyMetrics>(`/strategies/${id}/stop`, { method: 'POST' }),
+    pause: (id: string) => request<StrategyMetrics>(`/strategies/${id}/pause`, { method: 'POST' }),
+    resume: (id: string) => request<StrategyMetrics>(`/strategies/${id}/resume`, { method: 'POST' }),
+    remove: (id: string) => request<void>(`/strategies/${id}`, { method: 'DELETE' }),
+    analyze: (id: string) => request<StrategySignal>(`/strategies/${id}/analyze`, { method: 'POST' }),
   },
 }

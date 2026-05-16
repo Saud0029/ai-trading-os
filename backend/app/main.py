@@ -4,7 +4,8 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-import app.models  # noqa: F401 — registers Trade, Position with SQLAlchemy metadata
+import app.models  # noqa: F401 — registers Trade, Position, StrategyInstance with SQLAlchemy metadata
+import app.strategies  # noqa: F401 — triggers @register decorators for all strategy impls
 from app.api.router import api_router
 from app.api.ws import router as ws_router, setup_event_broadcasting
 from app.core.config import settings

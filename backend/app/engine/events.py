@@ -15,6 +15,10 @@ class EventType(str, Enum):
     TRADE_CLOSED = "trade.closed"
     POSITION_UPDATED = "position.updated"
     RISK_BREACH = "risk.breach"
+    STRATEGY_STARTED = "strategy.started"
+    STRATEGY_STOPPED = "strategy.stopped"
+    STRATEGY_PAUSED = "strategy.paused"
+    STRATEGY_SIGNAL = "strategy.signal"
 
 
 @dataclass

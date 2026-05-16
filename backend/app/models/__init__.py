@@ -1,5 +1,6 @@
 from app.models.base import TimestampMixin
 from app.models.position import Position
+from app.models.strategy_instance import StrategyInstance
 from app.models.trade import Trade
 
-__all__ = ["Trade", "Position", "TimestampMixin"]
+__all__ = ["Trade", "Position", "StrategyInstance", "TimestampMixin"]
