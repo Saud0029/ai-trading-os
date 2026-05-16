@@ -40,6 +40,30 @@ class TradingService:
                 )
             ) or 0
 
+            positions = list(
+                (await db.scalars(select(Position).where(Position.mode == settings.MODE))).all()
+            )
+            unrealized_pnl = sum((p.unrealized_pnl for p in positions), Decimal("0"))
+
+            strategy_open_count = 0
+            strategy_max_trades: Optional[int] = None
+            if req.strategy_id:
+                strategy_open_count = (
+                    await db.scalar(
+                        select(func.count()).where(
+                            Trade.status == "open",
+                            Trade.mode == settings.MODE,
+                            Trade.strategy_id == req.strategy_id,
+                        )
+                    )
+                ) or 0
+                try:
+                    from app.strategies.manager import strategy_manager
+                    inst = strategy_manager.get(req.strategy_id)
+                    strategy_max_trades = inst.config.max_open_trades
+                except (KeyError, AttributeError):
+                    pass
+
             quantity = req.quantity
             if quantity is None:
                 if req.stop_loss is None:
@@ -58,10 +82,15 @@ class TradingService:
             )
 
             check = self.risk.check_new_trade(
-                account_balance=balance,
-                trade_risk_amount=trade_risk,
-                daily_loss=daily_pnl,
-                open_trade_count=open_count,
+                balance,
+                trade_risk,
+                daily_pnl,
+                open_count,
+                symbol=req.symbol,
+                strategy_open_count=strategy_open_count,
+                strategy_max_trades=strategy_max_trades,
+                positions=positions,
+                unrealized_pnl=unrealized_pnl,
             )
             if not check.approved:
                 await self.bus.publish(
@@ -71,6 +100,14 @@ class TradingService:
                     )
                 )
                 raise PermissionError(f"Risk check failed: {check.reason}")
+
+            for warning in check.warnings:
+                await self.bus.publish(
+                    TradingEvent(
+                        event_type=EventType.RISK_WARNING,
+                        data={"warning": warning, "symbol": req.symbol},
+                    )
+                )
 
             fill = await self.broker.submit_order(
                 OrderRequest(

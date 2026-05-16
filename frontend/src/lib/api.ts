@@ -123,6 +123,36 @@ export interface StrategySignal {
   metadata: Record<string, unknown>
 }
 
+// ── Risk ───────────────────────────────────────────────────────────────────
+
+export interface RiskSnapshot {
+  risk_score: number
+  risk_level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+  daily_pnl: string
+  daily_loss_pct: string
+  daily_limit_used_pct: string
+  open_trade_count: number
+  max_simultaneous_trades: number
+  open_risk_amount: string
+  open_risk_pct: string
+  total_exposure: string
+  total_exposure_pct: string
+  symbol_exposure: Record<string, string>
+  strategy_trade_counts: Record<string, number>
+  warnings: string[]
+  alerts: string[]
+  computed_at: string
+}
+
+export interface RiskConfig {
+  max_risk_per_trade_pct: string
+  max_daily_loss_pct: string
+  max_simultaneous_trades: number
+  max_portfolio_exposure_pct: string
+  max_symbol_exposure_pct: string
+  warning_threshold_pct: string
+}
+
 // ── HTTP client ────────────────────────────────────────────────────────────
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -174,5 +204,10 @@ export const api = {
     resume: (id: string) => request<StrategyMetrics>(`/strategies/${id}/resume`, { method: 'POST' }),
     remove: (id: string) => request<void>(`/strategies/${id}`, { method: 'DELETE' }),
     analyze: (id: string) => request<StrategySignal>(`/strategies/${id}/analyze`, { method: 'POST' }),
+  },
+
+  risk: {
+    snapshot: () => request<RiskSnapshot>('/risk/snapshot'),
+    config: () => request<RiskConfig>('/risk/config'),
   },
 }
