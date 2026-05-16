@@ -1,5 +1,6 @@
 import {
   Activity,
+  BrainCircuit,
   Clock,
   Cpu,
   LayoutDashboard,
@@ -20,6 +21,7 @@ export type NavSection =
   | 'strategies'
   | 'risk'
   | 'infrastructure'
+  | 'ai'
 
 interface NavItem {
   id: NavSection
@@ -34,10 +36,11 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'trades', label: 'Trade History', icon: Clock, group: 'TRADING' },
   { id: 'strategies', label: 'Strategies', icon: Cpu, group: 'TRADING' },
   { id: 'risk', label: 'Risk Monitor', icon: Shield, group: 'RISK' },
+  { id: 'ai', label: 'AI & Agents', icon: BrainCircuit, group: 'AI' },
   { id: 'infrastructure', label: 'Infrastructure', icon: Server, group: 'SYSTEM' },
 ]
 
-const GROUPS = ['OVERVIEW', 'TRADING', 'RISK', 'SYSTEM']
+const GROUPS = ['OVERVIEW', 'TRADING', 'RISK', 'AI', 'SYSTEM']
 
 interface SidebarProps {
   active: NavSection
@@ -105,7 +108,7 @@ export function Sidebar({ active, onNavigate, mode, wsConnected }: SidebarProps)
             {wsConnected ? 'Connected' : 'Disconnected'}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-slate-700 block">v5.0.0 · Phase 5</span>
+        <span className="font-mono text-[10px] text-slate-700 block">v6.0.0 · Phase 6</span>
       </div>
     </aside>
   )

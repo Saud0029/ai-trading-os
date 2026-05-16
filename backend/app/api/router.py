@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.ai import router as ai_router
 from app.api.health import router as health_router
 from app.api.pnl import router as pnl_router
 from app.api.positions import router as positions_router
@@ -14,3 +15,4 @@ api_router.include_router(positions_router)
 api_router.include_router(pnl_router)
 api_router.include_router(strategies_router)
 api_router.include_router(risk_router)
+api_router.include_router(ai_router)

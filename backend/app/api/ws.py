@@ -56,6 +56,34 @@ def setup_event_broadcasting() -> None:
         event_bus.subscribe(event_type, _broadcast_trading_event)
 
 
+async def broadcast_ai_channels() -> None:
+    """Subscribe to Redis AI channels and forward events to WebSocket clients."""
+    import asyncio
+    import json
+
+    from app.ai.events import AIChannel
+    from app.core.redis import get_redis
+
+    redis = await get_redis()
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(AIChannel.AGENT_EVENTS, AIChannel.AGENT_STATUS)
+    try:
+        async for message in pubsub.listen():
+            if message["type"] != "message":
+                continue
+            try:
+                data = json.loads(message["data"])
+                await manager.broadcast(
+                    {"event": message["channel"], "data": data, "ts": data.get("timestamp", "")}
+                )
+            except Exception:
+                pass
+    except asyncio.CancelledError:
+        pass
+    finally:
+        await pubsub.unsubscribe(AIChannel.AGENT_EVENTS, AIChannel.AGENT_STATUS)
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     await manager.connect(websocket)

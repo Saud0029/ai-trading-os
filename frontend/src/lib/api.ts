@@ -183,6 +183,73 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+// ── AI / Agents ────────────────────────────────────────────────────────────
+
+export type AIRecommendation = 'proceed' | 'hold' | 'reject'
+export type AgentState = 'starting' | 'running' | 'degraded' | 'stopped'
+
+export interface AIDecision {
+  decision_id: string
+  correlation_id: string
+  symbol: string
+  strategy_name: string
+  signal_direction: 'buy' | 'sell'
+  recommendation: AIRecommendation
+  confidence_score: number
+  reasoning: string
+  risk_flags: string[]
+  provider: string
+  rule_gate_passed: boolean
+  risk_engine_passed: boolean | null
+  executed: boolean
+  created_at: string
+}
+
+export interface AIDecisionsResponse {
+  items: AIDecision[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface AgentStatus {
+  agent_name: string
+  state: AgentState
+  last_heartbeat: string
+  last_event_type: string | null
+  events_processed: number
+  errors: number
+  restart_count: number
+  heartbeat_age_seconds: number
+}
+
+export interface AgentsStatusResponse {
+  agents: AgentStatus[]
+  watchdog_healthy: boolean
+  checked_at: string
+}
+
+export interface Lesson {
+  lesson_id: string
+  correlation_id: string
+  pattern: string
+  occurrences: number
+  avg_pnl_impact: number
+  last_seen_at: string
+  created_at: string
+}
+
+export interface DecisionFilters {
+  symbol?: string
+  strategy?: string
+  provider?: string
+  recommendation?: string
+  from_ts?: string
+  to_ts?: string
+  page?: number
+  page_size?: number
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
 
@@ -228,5 +295,30 @@ export const api = {
   risk: {
     snapshot: () => request<RiskSnapshot>('/risk/snapshot'),
     config: () => request<RiskConfig>('/risk/config'),
+  },
+
+  ai: {
+    decisions: (filters?: DecisionFilters) => {
+      const q = new URLSearchParams()
+      if (filters?.symbol) q.set('symbol', filters.symbol)
+      if (filters?.strategy) q.set('strategy', filters.strategy)
+      if (filters?.provider) q.set('provider', filters.provider)
+      if (filters?.recommendation) q.set('recommendation', filters.recommendation)
+      if (filters?.from_ts) q.set('from_ts', filters.from_ts)
+      if (filters?.to_ts) q.set('to_ts', filters.to_ts)
+      if (filters?.page != null) q.set('page', String(filters.page))
+      if (filters?.page_size != null) q.set('page_size', String(filters.page_size))
+      return request<AIDecisionsResponse>(`/ai/decisions?${q}`)
+    },
+    decision: (id: string) => request<AIDecision>(`/ai/decisions/${id}`),
+    agentsStatus: () => request<AgentsStatusResponse>('/ai/agents/status'),
+    lessons: (limit = 50) => request<Lesson[]>(`/ai/lessons?limit=${limit}`),
+    marketConditions: (symbol = 'BTC/USDT', limit = 20) =>
+      request<unknown[]>(`/ai/market-conditions?symbol=${encodeURIComponent(symbol)}&limit=${limit}`),
+    cleanup: (retention_days: number) =>
+      request<{ deleted: number; retention_days: number }>('/ai/events/cleanup', {
+        method: 'POST',
+        body: JSON.stringify({ retention_days, confirm: true }),
+      }),
   },
 }

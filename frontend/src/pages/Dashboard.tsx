@@ -14,6 +14,9 @@ import {
 
 import { ActiveStrategiesPanel } from '@/components/ActiveStrategiesPanel'
 import { ActivityFeed } from '@/components/ActivityFeed'
+import { AgentActivityPanel } from '@/components/AgentActivityPanel'
+import { AIDecisionPanel } from '@/components/AIDecisionPanel'
+import { LearningHistorySection } from '@/components/LearningHistorySection'
 import { DailyLossIndicator } from '@/components/DailyLossIndicator'
 import { ExposurePanel } from '@/components/ExposurePanel'
 import { KPICard } from '@/components/KPICard'
@@ -444,6 +447,15 @@ export default function Dashboard() {
                     <ExposurePanel data={risk} loading={riskLoading} />
                   </div>
                 </div>
+              </>
+            )}
+
+            {/* ── AI & AGENTS ────────────────────────────────────────────── */}
+            {section === 'ai' && (
+              <>
+                <AgentActivityPanel />
+                <AIDecisionPanel />
+                <LearningHistorySection />
               </>
             )}
 
