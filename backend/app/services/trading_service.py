@@ -1,0 +1,241 @@
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy import func, select
+
+from app.core.config import settings
+from app.core.database import SessionLocal
+from app.core.logging import logger
+from app.engine.account import get_balance, get_daily_pnl, update_daily_pnl
+from app.engine.broker.base import OrderRequest
+from app.engine.broker.paper import PaperBroker
+from app.engine.events import EventBus, EventType, TradingEvent, event_bus
+from app.engine.pnl import calc_avg_entry, calc_realized_pnl
+from app.engine.risk import RiskEngine, risk_engine
+from app.engine.sizing import calc_position_size
+from app.models.position import Position
+from app.models.trade import Trade
+from app.schemas.pnl import PnLSummary
+from app.schemas.trade import TradeOpen
+
+
+class TradingService:
+    def __init__(self, broker: PaperBroker, risk: RiskEngine, bus: EventBus) -> None:
+        self.broker = broker
+        self.risk = risk
+        self.bus = bus
+
+    async def open_trade(self, req: TradeOpen) -> Trade:
+        async with SessionLocal() as db:
+            balance = await get_balance()
+            daily_pnl = await get_daily_pnl()
+
+            open_count: int = (
+                await db.scalar(
+                    select(func.count()).where(
+                        Trade.status == "open", Trade.mode == settings.MODE
+                    )
+                )
+            ) or 0
+
+            quantity = req.quantity
+            if quantity is None:
+                if req.stop_loss is None:
+                    raise ValueError("stop_loss required when quantity is not provided")
+                quantity = calc_position_size(
+                    account_balance=balance,
+                    risk_pct=self.risk.max_risk_per_trade,
+                    entry_price=req.entry_price,
+                    stop_loss_price=req.stop_loss,
+                )
+
+            trade_risk = (
+                abs(req.entry_price - req.stop_loss) * quantity
+                if req.stop_loss
+                else balance * self.risk.max_risk_per_trade
+            )
+
+            check = self.risk.check_new_trade(
+                account_balance=balance,
+                trade_risk_amount=trade_risk,
+                daily_loss=daily_pnl,
+                open_trade_count=open_count,
+            )
+            if not check.approved:
+                await self.bus.publish(
+                    TradingEvent(
+                        event_type=EventType.RISK_BREACH,
+                        data={"reason": check.reason, "symbol": req.symbol},
+                    )
+                )
+                raise PermissionError(f"Risk check failed: {check.reason}")
+
+            fill = await self.broker.submit_order(
+                OrderRequest(
+                    symbol=req.symbol,
+                    side=req.side,
+                    quantity=quantity,
+                    fill_price=req.entry_price,
+                    stop_loss=req.stop_loss,
+                    take_profit=req.take_profit,
+                    strategy_id=req.strategy_id,
+                )
+            )
+            if not fill.success:
+                raise RuntimeError(f"Order rejected by broker: {fill.error}")
+
+            now = datetime.now(timezone.utc)
+            trade = Trade(
+                symbol=req.symbol,
+                side=req.side,
+                status="open",
+                entry_price=fill.fill_price,
+                quantity=fill.filled_quantity,
+                stop_loss=req.stop_loss,
+                take_profit=req.take_profit,
+                commission=fill.commission,
+                mode=settings.MODE,
+                strategy_id=req.strategy_id,
+                opened_at=now,
+            )
+            db.add(trade)
+
+            pos = await db.scalar(
+                select(Position).where(
+                    Position.symbol == req.symbol, Position.mode == settings.MODE
+                )
+            )
+            if pos is None:
+                pos = Position(
+                    symbol=req.symbol,
+                    side=req.side,
+                    quantity=fill.filled_quantity,
+                    avg_entry_price=fill.fill_price,
+                    current_price=fill.fill_price,
+                    unrealized_pnl=Decimal("0"),
+                    realized_pnl=Decimal("0"),
+                    mode=settings.MODE,
+                )
+                db.add(pos)
+            else:
+                pos.avg_entry_price = calc_avg_entry(
+                    pos.quantity, pos.avg_entry_price, fill.filled_quantity, fill.fill_price
+                )
+                pos.quantity += fill.filled_quantity
+                pos.current_price = fill.fill_price
+
+            await db.commit()
+            await db.refresh(trade)
+
+        await self.bus.publish(
+            TradingEvent(
+                event_type=EventType.TRADE_OPENED,
+                data={
+                    "trade_id": str(trade.id),
+                    "symbol": trade.symbol,
+                    "side": trade.side,
+                    "quantity": str(trade.quantity),
+                    "entry_price": str(trade.entry_price),
+                },
+            )
+        )
+        logger.info("trade_opened", trade_id=str(trade.id), symbol=req.symbol)
+        return trade
+
+    async def close_trade(self, trade_id: uuid.UUID, exit_price: Decimal) -> Trade:
+        async with SessionLocal() as db:
+            trade = await db.get(Trade, trade_id)
+            if trade is None:
+                raise ValueError(f"Trade {trade_id} not found")
+            if trade.status != "open":
+                raise ValueError(f"Trade {trade_id} is not open (status={trade.status})")
+
+            fill = await self.broker.close_position(
+                symbol=trade.symbol,
+                quantity=trade.quantity,
+                current_price=exit_price,
+            )
+
+            total_commission = trade.commission + fill.commission
+            pnl = calc_realized_pnl(
+                side=trade.side,
+                quantity=trade.quantity,
+                entry_price=trade.entry_price,
+                exit_price=fill.fill_price,
+                commission=total_commission,
+            )
+
+            now = datetime.now(timezone.utc)
+            trade.exit_price = fill.fill_price
+            trade.status = "closed"
+            trade.realized_pnl = pnl
+            trade.commission = total_commission
+            trade.closed_at = now
+
+            pos = await db.scalar(
+                select(Position).where(
+                    Position.symbol == trade.symbol, Position.mode == settings.MODE
+                )
+            )
+            if pos is not None:
+                pos.quantity -= trade.quantity
+                pos.realized_pnl += pnl
+                pos.unrealized_pnl = Decimal("0")
+                pos.current_price = exit_price
+                if pos.quantity <= 0:
+                    await db.delete(pos)
+
+            await db.commit()
+            await db.refresh(trade)
+
+        await update_daily_pnl(pnl)
+        await self.bus.publish(
+            TradingEvent(
+                event_type=EventType.TRADE_CLOSED,
+                data={
+                    "trade_id": str(trade.id),
+                    "symbol": trade.symbol,
+                    "realized_pnl": str(pnl),
+                    "exit_price": str(exit_price),
+                },
+            )
+        )
+        logger.info("trade_closed", trade_id=str(trade.id), pnl=str(pnl))
+        return trade
+
+    async def get_pnl_summary(self) -> PnLSummary:
+        async with SessionLocal() as db:
+            balance = await get_balance()
+            daily_pnl = await get_daily_pnl()
+
+            positions = list(
+                (
+                    await db.scalars(select(Position).where(Position.mode == settings.MODE))
+                ).all()
+            )
+            unrealized = sum((p.unrealized_pnl for p in positions), Decimal("0"))
+            realized = sum((p.realized_pnl for p in positions), Decimal("0"))
+
+            total_trades: int = (
+                await db.scalar(select(func.count()).where(Trade.mode == settings.MODE))
+            ) or 0
+
+        return PnLSummary(
+            realized_pnl=realized,
+            unrealized_pnl=unrealized,
+            total_pnl=realized + unrealized,
+            daily_pnl=daily_pnl,
+            account_balance=balance,
+            equity=balance + unrealized,
+            open_position_count=len(positions),
+            total_trade_count=total_trades,
+        )
+
+
+def create_trading_service() -> TradingService:
+    return TradingService(broker=PaperBroker(), risk=risk_engine, bus=event_bus)
+
+
+trading_service = create_trading_service()

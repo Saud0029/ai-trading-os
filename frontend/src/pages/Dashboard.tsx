@@ -1,13 +1,34 @@
-import { TopBar } from '@/components/TopBar'
-import { SystemStatusPanel } from '@/components/SystemStatusPanel'
-import { MetricCard } from '@/components/MetricCard'
 import { ActivityFeed } from '@/components/ActivityFeed'
+import { MetricCard } from '@/components/MetricCard'
+import { PnLSummary } from '@/components/PnLSummary'
+import { PositionsTable } from '@/components/PositionsTable'
+import { SystemStatusPanel } from '@/components/SystemStatusPanel'
+import { TopBar } from '@/components/TopBar'
+import { TradeHistoryPanel } from '@/components/TradeHistoryPanel'
 import { useHealth } from '@/hooks/useHealth'
+import { usePnL } from '@/hooks/usePnL'
+import { usePositions } from '@/hooks/usePositions'
+import { useTrades } from '@/hooks/useTrades'
 import { useWebSocket } from '@/hooks/useWebSocket'
 
+function fmtPnL(val: string | undefined): string {
+  if (!val) return '—'
+  const n = parseFloat(val)
+  return (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2)
+}
+
+function pnlTrend(val: string | undefined): 'up' | 'down' | 'neutral' {
+  if (!val) return 'neutral'
+  const n = parseFloat(val)
+  return n > 0 ? 'up' : n < 0 ? 'down' : 'neutral'
+}
+
 export default function Dashboard() {
-  const { data: health, loading, error } = useHealth(10_000)
+  const { data: health, loading: healthLoading, error: healthError } = useHealth(10_000)
   const { connected } = useWebSocket()
+  const { data: pnl, loading: pnlLoading } = usePnL(5_000)
+  const { positions, loading: posLoading } = usePositions()
+  const { trades, loading: tradesLoading } = useTrades(30)
 
   return (
     <div className="min-h-screen bg-surface-950 flex flex-col">
@@ -17,94 +38,72 @@ export default function Dashboard() {
         wsConnected={connected}
       />
 
-      <main className="flex-1 p-6 grid grid-cols-12 gap-4 max-w-[1600px] mx-auto w-full">
+      <main className="flex-1 p-5 grid grid-cols-12 gap-4 max-w-[1800px] mx-auto w-full">
 
         {/* KPI row */}
-        <div className="col-span-12 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="col-span-12 grid grid-cols-2 sm:grid-cols-4 gap-3">
           <MetricCard
             label="Total P&L"
-            value="—"
-            sub="paper mode"
-            trend="neutral"
+            value={fmtPnL(pnl?.total_pnl)}
+            sub={pnl ? `equity $${parseFloat(pnl.equity).toFixed(2)}` : 'loading…'}
+            trend={pnlTrend(pnl?.total_pnl)}
+            highlight
           />
           <MetricCard
-            label="Open Positions"
-            value="0"
-            sub="no active trades"
-            trend="neutral"
+            label="Unrealized P&L"
+            value={fmtPnL(pnl?.unrealized_pnl)}
+            sub={`${pnl?.open_position_count ?? 0} open position${pnl?.open_position_count !== 1 ? 's' : ''}`}
+            trend={pnlTrend(pnl?.unrealized_pnl)}
           />
           <MetricCard
-            label="Strategies Active"
-            value="0"
-            sub="none configured"
-            trend="neutral"
+            label="Realized P&L"
+            value={fmtPnL(pnl?.realized_pnl)}
+            sub={`${pnl?.total_trade_count ?? 0} total trades`}
+            trend={pnlTrend(pnl?.realized_pnl)}
           />
           <MetricCard
-            label="Risk Score"
-            value="—"
-            sub="engine idle"
-            trend="neutral"
+            label="Daily P&L"
+            value={fmtPnL(pnl?.daily_pnl)}
+            sub={pnl ? `balance $${parseFloat(pnl.account_balance).toFixed(2)}` : 'loading…'}
+            trend={pnlTrend(pnl?.daily_pnl)}
           />
         </div>
 
         {/* Left column */}
-        <div className="col-span-12 lg:col-span-4 space-y-4">
-          <SystemStatusPanel health={health} loading={loading} error={error} />
-
-          {/* Strategy status placeholder */}
-          <div className="panel p-5">
-            <span className="panel-header block mb-4">Strategies</span>
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <div className="w-10 h-10 rounded-full bg-surface-700 border border-border-subtle flex items-center justify-center mb-3">
-                <span className="font-mono text-slate-600 text-lg">∅</span>
-              </div>
-              <p className="font-mono text-xs text-slate-600">No strategies configured</p>
-              <p className="font-mono text-[10px] text-slate-700 mt-1">Phase 2</p>
-            </div>
-          </div>
+        <div className="col-span-12 lg:col-span-3 space-y-4">
+          <SystemStatusPanel health={health} loading={healthLoading} error={healthError} />
+          <PnLSummary data={pnl} loading={pnlLoading} />
         </div>
 
-        {/* Center / chart area */}
-        <div className="col-span-12 lg:col-span-5 space-y-4">
+        {/* Center column */}
+        <div className="col-span-12 lg:col-span-6 space-y-4">
+          <PositionsTable positions={positions} loading={posLoading} />
+
           {/* Price chart placeholder */}
-          <div className="panel p-5 h-72 flex flex-col">
-            <span className="panel-header block mb-4">Price Chart</span>
+          <div className="panel p-5 h-52 flex flex-col">
+            <span className="panel-header block mb-3">Price Chart</span>
             <div className="flex-1 flex items-center justify-center">
               <div className="text-center">
-                <div className="font-mono text-4xl text-border-subtle mb-2">∿</div>
-                <p className="font-mono text-xs text-slate-700">Market data — Phase 2</p>
+                <div className="font-mono text-3xl text-border-subtle mb-1">∿</div>
+                <p className="font-mono text-xs text-slate-700">Market data feed — Phase 3</p>
               </div>
-            </div>
-          </div>
-
-          {/* AI analysis placeholder */}
-          <div className="panel p-5">
-            <span className="panel-header block mb-4">AI Analysis</span>
-            <div className="flex items-start gap-3 py-2">
-              <div className="w-5 h-5 rounded bg-accent-purple/10 border border-accent-purple/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-accent-purple text-[10px] font-bold">AI</span>
-              </div>
-              <p className="font-mono text-xs text-slate-600 leading-relaxed">
-                AI analysis engine will surface here once strategies are connected.
-                <span className="block mt-1 text-slate-700">Phase 3</span>
-              </p>
             </div>
           </div>
         </div>
 
-        {/* Right column — activity log */}
-        <div className="col-span-12 lg:col-span-3">
-          <div className="h-[calc(72px*2+16px+340px)]">
-            <ActivityFeed />
+        {/* Right column */}
+        <div className="col-span-12 lg:col-span-3 space-y-4">
+          <div className="h-72">
+            <TradeHistoryPanel trades={trades} loading={tradesLoading} />
           </div>
+          <ActivityFeed />
         </div>
 
       </main>
 
-      {/* Footer bar */}
       <footer className="h-7 flex items-center px-6 border-t border-border-subtle">
         <span className="font-mono text-[10px] text-slate-700">
-          AI Trading OS · Phase 1 · Paper Mode · {new Date().getFullYear()}
+          AI Trading OS · Phase 2 · Paper Mode · {new Date().getFullYear()}
         </span>
       </footer>
     </div>

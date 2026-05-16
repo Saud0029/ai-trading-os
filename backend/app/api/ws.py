@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.logging import logger
+from app.engine.events import EventType, TradingEvent, event_bus
 
 router = APIRouter(tags=["websocket"])
 
@@ -40,13 +41,27 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+async def _broadcast_trading_event(event: TradingEvent) -> None:
+    await manager.broadcast(
+        {
+            "event": event.event_type.value,
+            "data": event.data,
+            "ts": event.timestamp.isoformat(),
+        }
+    )
+
+
+def setup_event_broadcasting() -> None:
+    for event_type in EventType:
+        event_bus.subscribe(event_type, _broadcast_trading_event)
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     await manager.connect(websocket)
     try:
         while True:
             raw = await websocket.receive_text()
-            # Phase 1: echo back. Phase 2+ will route to event handlers.
             await websocket.send_text(raw)
     except WebSocketDisconnect:
         manager.disconnect(websocket)

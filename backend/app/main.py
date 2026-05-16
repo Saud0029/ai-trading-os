@@ -4,8 +4,9 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.models  # noqa: F401 — registers Trade, Position with SQLAlchemy metadata
 from app.api.router import api_router
-from app.api.ws import router as ws_router
+from app.api.ws import router as ws_router, setup_event_broadcasting
 from app.core.config import settings
 from app.core.database import init_db
 from app.core.logging import configure_logging, logger
@@ -15,6 +16,7 @@ from app.core.redis import close_redis, get_redis
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     configure_logging(debug=settings.DEBUG)
+    setup_event_broadcasting()
     logger.info("startup", app=settings.APP_NAME, mode=settings.MODE, version=settings.VERSION)
 
     await init_db()
