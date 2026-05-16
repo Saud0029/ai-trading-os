@@ -87,6 +87,24 @@ export interface PnLSummary {
   total_trade_count: number
 }
 
+export interface EquityPoint {
+  timestamp: string
+  equity: string
+  cumulative_pnl: string
+}
+
+export interface DailyPnLPoint {
+  date: string
+  pnl: string
+  trade_count: number
+}
+
+export interface PnLHistoryResponse {
+  equity_curve: EquityPoint[]
+  daily_pnl: DailyPnLPoint[]
+  initial_balance: string
+}
+
 // ── Strategies ─────────────────────────────────────────────────────────────
 
 export type StrategyState = 'running' | 'paused' | 'stopped' | 'error'
@@ -190,6 +208,7 @@ export const api = {
 
   pnl: {
     summary: () => request<PnLSummary>('/pnl/summary'),
+    history: (days = 30) => request<PnLHistoryResponse>(`/pnl/history?days=${days}`),
   },
 
   strategies: {

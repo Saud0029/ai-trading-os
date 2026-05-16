@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -6,16 +8,21 @@
   html {
     background-color: #06070a;
     color: #cbd5e1;
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: 'DM Sans', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    box-sizing: border-box;
   }
 
   ::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+    width: 4px;
+    height: 4px;
   }
   ::-webkit-scrollbar-track {
-    background: #0a0b0f;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
     background: #232d45;
@@ -31,8 +38,12 @@
     @apply bg-surface-800 border border-border-subtle rounded-xl;
   }
 
+  .panel-sm {
+    @apply bg-surface-800 border border-border-subtle rounded-lg;
+  }
+
   .panel-header {
-    @apply text-[10px] font-semibold tracking-[0.15em] uppercase text-slate-500;
+    @apply text-[10px] font-semibold tracking-[0.18em] uppercase text-slate-500;
   }
 
   .stat-value {
@@ -40,10 +51,32 @@
   }
 
   .stat-label {
-    @apply text-[11px] text-slate-500 uppercase tracking-wider;
+    @apply text-[11px] text-slate-500 uppercase tracking-wider font-mono;
   }
 
   .tag {
     @apply inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono font-medium;
+  }
+
+  .nav-item {
+    @apply w-full flex items-center gap-3 px-5 py-2.5 text-left transition-all duration-150
+           border-l-2 border-transparent text-slate-400
+           hover:text-slate-200 hover:bg-white/[0.04];
+  }
+
+  .nav-item-active {
+    @apply border-l-accent-blue bg-accent-blue/[0.08] text-slate-100;
+  }
+
+  .kpi-card {
+    @apply panel p-4 flex flex-col gap-1 border-t-2;
+  }
+
+  .section-title {
+    @apply text-[11px] font-semibold tracking-[0.2em] uppercase text-slate-600 px-5 mb-2 block;
+  }
+
+  .chart-tooltip {
+    @apply bg-surface-700 border border-border-DEFAULT px-3 py-2.5 rounded-lg shadow-2xl;
   }
 }

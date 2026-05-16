@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
@@ -17,7 +17,7 @@ from app.engine.risk import RiskEngine, risk_engine
 from app.engine.sizing import calc_position_size
 from app.models.position import Position
 from app.models.trade import Trade
-from app.schemas.pnl import PnLSummary
+from app.schemas.pnl import DailyPnLPoint, EquityPoint, PnLHistoryResponse, PnLSummary
 from app.schemas.trade import TradeOpen
 
 
@@ -268,6 +268,85 @@ class TradingService:
             equity=balance + unrealized,
             open_position_count=len(positions),
             total_trade_count=total_trades,
+        )
+
+
+    async def get_pnl_history(self, days: int = 30) -> PnLHistoryResponse:
+        async with SessionLocal() as db:
+            balance = await get_balance()
+            cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+
+            trades = list(
+                (
+                    await db.scalars(
+                        select(Trade)
+                        .where(
+                            Trade.mode == settings.MODE,
+                            Trade.status == "closed",
+                            Trade.closed_at.isnot(None),
+                            Trade.closed_at >= cutoff,
+                        )
+                        .order_by(Trade.closed_at)
+                    )
+                ).all()
+            )
+
+            total_realized = sum(
+                (t.realized_pnl for t in trades if t.realized_pnl is not None),
+                Decimal("0"),
+            )
+            initial_equity = balance - total_realized
+
+            equity_points: list[EquityPoint] = []
+            running_equity = initial_equity
+            for trade in trades:
+                running_equity += trade.realized_pnl or Decimal("0")
+                if trade.closed_at:
+                    equity_points.append(
+                        EquityPoint(
+                            timestamp=trade.closed_at.isoformat(),
+                            equity=running_equity,
+                            cumulative_pnl=running_equity - initial_equity,
+                        )
+                    )
+
+            positions = list(
+                (
+                    await db.scalars(
+                        select(Position).where(Position.mode == settings.MODE)
+                    )
+                ).all()
+            )
+            current_unrealized = sum(
+                (p.unrealized_pnl for p in positions), Decimal("0")
+            )
+            equity_points.append(
+                EquityPoint(
+                    timestamp=datetime.now(timezone.utc).isoformat(),
+                    equity=balance + current_unrealized,
+                    cumulative_pnl=balance + current_unrealized - initial_equity,
+                )
+            )
+
+            daily_map: dict[str, tuple[Decimal, int]] = {}
+            for trade in trades:
+                if trade.closed_at:
+                    day = trade.closed_at.date().isoformat()
+                    prev_pnl, prev_count = daily_map.get(day, (Decimal("0"), 0))
+                    daily_map[day] = (
+                        prev_pnl + (trade.realized_pnl or Decimal("0")),
+                        prev_count + 1,
+                    )
+
+            daily_pnl_list = [
+                DailyPnLPoint(date=date, pnl=pnl, trade_count=count)
+                for date, (pnl, count) in sorted(daily_map.items())
+            ]
+
+        return PnLHistoryResponse(
+            equity_curve=equity_points,
+            daily_pnl=daily_pnl_list,
+            initial_balance=initial_equity,
         )
 
 

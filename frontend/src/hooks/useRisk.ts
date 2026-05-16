@@ -22,7 +22,8 @@ export function useRisk(intervalMs = 8_000) {
     const id = setInterval(fetch, intervalMs)
 
     const unsub = tradingWS.onMessage((msg) => {
-      if (msg.event?.startsWith('risk.')) {
+      const event = (msg as Record<string, unknown>)?.event
+      if (typeof event === 'string' && event.startsWith('risk.')) {
         fetch()
       }
     })
