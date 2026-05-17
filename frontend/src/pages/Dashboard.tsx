@@ -48,6 +48,11 @@ import { usePortfolioOverview } from '@/hooks/usePortfolioOverview'
 import { useDrawdown } from '@/hooks/useDrawdown'
 import { useExposureData } from '@/hooks/useExposureData'
 import { useStrategyComparison } from '@/hooks/useStrategyComparison'
+import { AlertCenter } from '@/components/ops/AlertCenter'
+import { LogsViewerPanel } from '@/components/ops/LogsViewerPanel'
+import { ResourceMonitorPanel } from '@/components/ops/ResourceMonitorPanel'
+import { ServiceStatusPanel } from '@/components/ops/ServiceStatusPanel'
+import { SystemHealthPanel } from '@/components/ops/SystemHealthPanel'
 import { usePositions } from '@/hooks/usePositions'
 import { useRisk } from '@/hooks/useRisk'
 import { useStrategies } from '@/hooks/useStrategies'
@@ -531,7 +536,8 @@ export default function Dashboard() {
             {/* ── INFRASTRUCTURE ─────────────────────────────────────────── */}
             {section === 'infrastructure' && (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {/* Top KPI row */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <KPICard
                     label="System Status"
                     value={health?.status === 'ok' ? 'Healthy' : health?.status ?? '—'}
@@ -558,18 +564,48 @@ export default function Dashboard() {
                     }
                     trend={health?.services?.redis?.status === 'ok' ? 'up' : 'down'}
                   />
+                  <KPICard
+                    label="Mode"
+                    value={health?.mode?.toUpperCase() ?? '—'}
+                    sub={`v${health?.version ?? '—'}`}
+                    trend="neutral"
+                  />
                 </div>
-                <SystemStatusPanel
-                  health={health}
-                  loading={healthLoading}
-                  error={healthError}
-                />
+
+                {/* Health + Resource monitor */}
+                <div className="grid grid-cols-12 gap-4">
+                  <div className="col-span-12 lg:col-span-5">
+                    <SystemHealthPanel />
+                  </div>
+                  <div className="col-span-12 lg:col-span-7">
+                    <ResourceMonitorPanel />
+                  </div>
+                </div>
+
+                {/* Service status + Alert center */}
+                <div className="grid grid-cols-12 gap-4">
+                  <div className="col-span-12 lg:col-span-5">
+                    <ServiceStatusPanel />
+                  </div>
+                  <div className="col-span-12 lg:col-span-7">
+                    <AlertCenter />
+                  </div>
+                </div>
+
+                {/* Logs viewer */}
+                <LogsViewerPanel />
+
+                {/* Activity feed */}
                 <div className="grid grid-cols-12 gap-4">
                   <div className="col-span-12 lg:col-span-6">
                     <ActivityFeed />
                   </div>
                   <div className="col-span-12 lg:col-span-6">
-                    <RiskScorePanel data={risk} loading={riskLoading} />
+                    <SystemStatusPanel
+                      health={health}
+                      loading={healthLoading}
+                      error={healthError}
+                    />
                   </div>
                 </div>
               </>

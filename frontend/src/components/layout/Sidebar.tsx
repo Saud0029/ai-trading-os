@@ -114,7 +114,7 @@ export function Sidebar({ active, onNavigate, mode, wsConnected }: SidebarProps)
             {wsConnected ? 'Connected' : 'Disconnected'}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-slate-700 block">v8.0.0 · Phase 8</span>
+        <span className="font-mono text-[10px] text-slate-700 block">v9.0.0 · Phase 9</span>
       </div>
     </aside>
   )
