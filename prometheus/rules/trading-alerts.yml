@@ -1,0 +1,38 @@
+groups:
+  - name: trading-os-system
+    rules:
+      - alert: HighCPUUsage
+        expr: trading_os_cpu_percent > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on Trading OS"
+          description: "CPU has been above 80% for 2 minutes (current: {{ $value }}%)"
+
+      - alert: CriticalCPUUsage
+        expr: trading_os_cpu_percent > 95
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical CPU usage on Trading OS"
+          description: "CPU is at {{ $value }}% — service may be degraded"
+
+      - alert: HighMemoryUsage
+        expr: trading_os_memory_percent > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on Trading OS"
+          description: "Memory at {{ $value }}% for 5 minutes"
+
+      - alert: HighDiskUsage
+        expr: trading_os_disk_percent > 90
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk space critical on Trading OS"
+          description: "Disk usage is {{ $value }}%"
