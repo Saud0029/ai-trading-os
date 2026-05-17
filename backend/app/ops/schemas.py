@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class SystemMetrics(BaseModel):
@@ -48,9 +48,15 @@ class AlertsResponse(BaseModel):
     total: int
     checked_at: datetime
 
+    @model_validator(mode="after")
+    def check_total(self) -> "AlertsResponse":
+        if self.total != len(self.alerts):
+            raise ValueError(f"total ({self.total}) must equal len(alerts) ({len(self.alerts)})")
+        return self
+
 
 class LogEntry(BaseModel):
-    timestamp: str
+    timestamp: datetime
     level: str
     logger: str
     message: str
