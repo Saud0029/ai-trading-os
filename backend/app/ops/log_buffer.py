@@ -12,7 +12,7 @@ def log_buffer_processor(logger: Any, method: str, event_dict: dict[str, Any]) -
         {
             "timestamp": event_dict.get("timestamp", ""),
             "level": event_dict.get("log_level", method),
-            "logger": str(logger),
+            "logger": event_dict.get("logger", str(logger)),
             "message": event_dict.get("event", ""),
             "extra": {
                 k: v
@@ -37,3 +37,7 @@ def get_buffer_size() -> int:
 
 def get_buffer_capacity() -> int:
     return _buffer.maxlen or 500
+
+
+def clear_buffer() -> None:
+    _buffer.clear()
