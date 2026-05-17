@@ -282,6 +282,130 @@ export interface TradingViewWebhookPayload {
   message?: string
 }
 
+// ── Portfolio ──────────────────────────────────────────────────────────────
+
+export type TimeWindow = 'daily' | 'weekly' | 'monthly' | 'all'
+
+export interface PerformanceAnalytics {
+  sharpe_ratio: number | null
+  sortino_ratio: number | null
+  calmar_ratio: number | null
+  profit_factor: number | null
+  expectancy: string | null
+  max_drawdown_pct: number
+  recovery_factor: number | null
+  cagr: number | null
+  window: string
+}
+
+export interface DrawdownSummary {
+  max_drawdown_pct: number
+  max_drawdown_usd: string
+  current_drawdown_pct: number
+  current_drawdown_usd: string
+  drawdown_duration_bars: number
+}
+
+export interface DrawdownPoint {
+  timestamp: string
+  drawdown_pct: number
+  equity: string
+}
+
+export interface DrawdownReport {
+  summary: DrawdownSummary
+  curve: DrawdownPoint[]
+  window: string
+}
+
+export interface TradeStatistics {
+  total_trades: number
+  winning_trades: number
+  losing_trades: number
+  win_rate: number
+  avg_win_usd: string | null
+  avg_loss_usd: string | null
+  largest_win_usd: string | null
+  largest_loss_usd: string | null
+  max_consecutive_wins: number
+  max_consecutive_losses: number
+  avg_hold_duration_hours: number | null
+  window: string
+}
+
+export interface StrategyAllocation {
+  strategy_id: string
+  strategy_name: string
+  position_value: string
+  open_risk: string
+  pct_of_equity: number
+  open_trade_count: number
+}
+
+export interface StrategyComparison {
+  strategy_id: string
+  strategy_name: string
+  total_trades: number
+  win_rate: number
+  total_pnl: string
+  sharpe_ratio: number | null
+  profit_factor: number | null
+  max_drawdown_pct: number
+  expectancy: string | null
+  window: string
+}
+
+export interface ConstraintViolation {
+  name: string
+  current_value: number
+  limit: number
+  breached: boolean
+  description: string
+}
+
+export interface SymbolExposure {
+  symbol: string
+  value: string
+  pct_of_equity: number
+  sector: string
+}
+
+export interface StrategyExposure {
+  strategy_id: string
+  value: string
+  pct_of_equity: number
+}
+
+export interface SectorExposure {
+  sector: string
+  value: string
+  pct_of_equity: number
+}
+
+export interface ExposureReport {
+  by_symbol: SymbolExposure[]
+  by_strategy: StrategyExposure[]
+  by_sector: SectorExposure[]
+  constraint_violations: ConstraintViolation[]
+}
+
+export interface PortfolioOverview {
+  equity: string
+  account_balance: string
+  unrealized_pnl: string
+  realized_pnl: string
+  total_pnl: string
+  open_position_count: number
+  total_trade_count: number
+  performance: PerformanceAnalytics
+  drawdown: DrawdownSummary
+  stats: TradeStatistics
+  allocation: StrategyAllocation[]
+  constraint_violations: ConstraintViolation[]
+  window: string
+  computed_at: string
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
 
@@ -369,5 +493,22 @@ export const api = {
         { method: 'POST' },
       )
     },
+  },
+
+  portfolio: {
+    overview: (window: TimeWindow = 'all') =>
+      request<PortfolioOverview>(`/portfolio/overview?window=${window}`),
+    analytics: (window: TimeWindow = 'all') =>
+      request<PerformanceAnalytics>(`/portfolio/analytics?window=${window}`),
+    drawdown: (window: TimeWindow = 'all') =>
+      request<DrawdownReport>(`/portfolio/drawdown?window=${window}`),
+    allocation: () =>
+      request<StrategyAllocation[]>('/portfolio/allocation'),
+    strategyComparison: (window: TimeWindow = 'all') =>
+      request<StrategyComparison[]>(`/portfolio/strategies/comparison?window=${window}`),
+    stats: (window: TimeWindow = 'all') =>
+      request<TradeStatistics>(`/portfolio/stats?window=${window}`),
+    exposure: () =>
+      request<ExposureReport>('/portfolio/exposure'),
   },
 }

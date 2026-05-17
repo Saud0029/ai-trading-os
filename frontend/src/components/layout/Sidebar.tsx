@@ -7,6 +7,7 @@ import {
   Layers,
   Link2,
   type LucideIcon,
+  PieChart,
   Server,
   Shield,
   Wifi,
@@ -21,6 +22,7 @@ export type NavSection =
   | 'trades'
   | 'strategies'
   | 'risk'
+  | 'portfolio'
   | 'infrastructure'
   | 'ai'
   | 'integrations'
@@ -38,12 +40,13 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'trades', label: 'Trade History', icon: Clock, group: 'TRADING' },
   { id: 'strategies', label: 'Strategies', icon: Cpu, group: 'TRADING' },
   { id: 'risk', label: 'Risk Monitor', icon: Shield, group: 'RISK' },
+  { id: 'portfolio', label: 'Portfolio', icon: PieChart, group: 'ANALYTICS' },
   { id: 'ai', label: 'AI & Agents', icon: BrainCircuit, group: 'AI' },
   { id: 'integrations', label: 'Integrations', icon: Link2, group: 'SYSTEM' },
   { id: 'infrastructure', label: 'Infrastructure', icon: Server, group: 'SYSTEM' },
 ]
 
-const GROUPS = ['OVERVIEW', 'TRADING', 'RISK', 'AI', 'SYSTEM']
+const GROUPS = ['OVERVIEW', 'TRADING', 'RISK', 'ANALYTICS', 'AI', 'SYSTEM']
 
 interface SidebarProps {
   active: NavSection
@@ -111,7 +114,7 @@ export function Sidebar({ active, onNavigate, mode, wsConnected }: SidebarProps)
             {wsConnected ? 'Connected' : 'Disconnected'}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-slate-700 block">v7.0.0 · Phase 7</span>
+        <span className="font-mono text-[10px] text-slate-700 block">v8.0.0 · Phase 8</span>
       </div>
     </aside>
   )

@@ -14,33 +14,46 @@ import {
 
 import { ActiveStrategiesPanel } from '@/components/ActiveStrategiesPanel'
 import { ActivityFeed } from '@/components/ActivityFeed'
+import { AdvancedAnalyticsSection } from '@/components/AdvancedAnalyticsSection'
 import { AgentActivityPanel } from '@/components/AgentActivityPanel'
 import { AIDecisionPanel } from '@/components/AIDecisionPanel'
+import { ExposureHeatmap } from '@/components/ExposureHeatmap'
 import { IntegrationStatusPanel } from '@/components/IntegrationStatusPanel'
 import { LearningHistorySection } from '@/components/LearningHistorySection'
 import { DailyLossIndicator } from '@/components/DailyLossIndicator'
 import { ExposurePanel } from '@/components/ExposurePanel'
 import { KPICard } from '@/components/KPICard'
 import { OpenRiskIndicator } from '@/components/OpenRiskIndicator'
+import { PortfolioOverviewPanel } from '@/components/PortfolioOverviewPanel'
 import { PositionsTable } from '@/components/PositionsTable'
 import { RiskScorePanel } from '@/components/RiskScorePanel'
 import { RiskWarningSection } from '@/components/RiskWarningSection'
+import { StrategyComparisonTable } from '@/components/StrategyComparisonTable'
 import { StrategyLeaderboard } from '@/components/StrategyLeaderboard'
 import { SystemStatusPanel } from '@/components/SystemStatusPanel'
 import { TradeHistoryPanel } from '@/components/TradeHistoryPanel'
 import { CumulativePnLChart } from '@/components/charts/CumulativePnLChart'
 import { DailyPerformanceChart } from '@/components/charts/DailyPerformanceChart'
+import { DrawdownChart } from '@/components/charts/DrawdownChart'
 import { EquityCurveChart } from '@/components/charts/EquityCurveChart'
+import { PortfolioAllocationChart } from '@/components/charts/PortfolioAllocationChart'
 import { Navbar } from '@/components/layout/Navbar'
 import { Sidebar, type NavSection } from '@/components/layout/Sidebar'
 import { useHealth } from '@/hooks/useHealth'
 import { usePnL } from '@/hooks/usePnL'
 import { usePnLHistory } from '@/hooks/usePnLHistory'
+import { usePortfolioAllocation } from '@/hooks/usePortfolioAllocation'
+import { usePortfolioAnalytics } from '@/hooks/usePortfolioAnalytics'
+import { usePortfolioOverview } from '@/hooks/usePortfolioOverview'
+import { useDrawdown } from '@/hooks/useDrawdown'
+import { useExposureData } from '@/hooks/useExposureData'
+import { useStrategyComparison } from '@/hooks/useStrategyComparison'
 import { usePositions } from '@/hooks/usePositions'
 import { useRisk } from '@/hooks/useRisk'
 import { useStrategies } from '@/hooks/useStrategies'
 import { useTrades } from '@/hooks/useTrades'
 import { useWebSocket } from '@/hooks/useWebSocket'
+import type { TimeWindow } from '@/lib/api'
 
 const DAILY_GOAL = 500
 
@@ -64,6 +77,10 @@ function trend(val: string | number | undefined): 'up' | 'down' | 'neutral' {
 
 export default function Dashboard() {
   const [section, setSection] = useState<NavSection>('overview')
+  const [portfolioWindow, setPortfolioWindow] = useState<TimeWindow>('all')
+  const [analyticsWindow, setAnalyticsWindow] = useState<TimeWindow>('all')
+  const [ddWindow, setDdWindow] = useState<TimeWindow>('all')
+  const [compWindow, setCompWindow] = useState<TimeWindow>('all')
 
   const { data: health, loading: healthLoading, error: healthError } = useHealth(10_000)
   const { connected } = useWebSocket()
@@ -73,6 +90,12 @@ export default function Dashboard() {
   const { strategies, loading: strLoading, refetch: refetchStrategies } = useStrategies()
   const { data: risk, loading: riskLoading } = useRisk(8_000)
   const { data: history, loading: historyLoading } = usePnLHistory(30, 30_000)
+  const { data: portfolioOverview, loading: ovLoading } = usePortfolioOverview(portfolioWindow)
+  const { data: portfolioAnalytics, loading: analyticsLoading } = usePortfolioAnalytics(analyticsWindow)
+  const { data: drawdownData, loading: ddLoading } = useDrawdown(ddWindow)
+  const { data: allocationData, loading: allocLoading } = usePortfolioAllocation()
+  const { data: comparisonData, loading: compLoading } = useStrategyComparison(compWindow)
+  const { data: exposureData, loading: expLoading } = useExposureData()
 
   const runningBots = useMemo(
     () => strategies.filter((s) => s.state === 'running').length,
@@ -448,6 +471,44 @@ export default function Dashboard() {
                     <ExposurePanel data={risk} loading={riskLoading} />
                   </div>
                 </div>
+              </>
+            )}
+
+            {/* ── PORTFOLIO ──────────────────────────────────────────────── */}
+            {section === 'portfolio' && (
+              <>
+                <PortfolioOverviewPanel
+                  data={portfolioOverview}
+                  loading={ovLoading}
+                  window={portfolioWindow}
+                  onWindowChange={setPortfolioWindow}
+                />
+                <div className="grid grid-cols-12 gap-4">
+                  <div className="col-span-12 lg:col-span-8">
+                    <DrawdownChart
+                      data={drawdownData}
+                      loading={ddLoading}
+                      window={ddWindow}
+                      onWindowChange={setDdWindow}
+                    />
+                  </div>
+                  <div className="col-span-12 lg:col-span-4">
+                    <PortfolioAllocationChart data={allocationData} loading={allocLoading} />
+                  </div>
+                </div>
+                <AdvancedAnalyticsSection
+                  data={portfolioAnalytics}
+                  loading={analyticsLoading}
+                  window={analyticsWindow}
+                  onWindowChange={setAnalyticsWindow}
+                />
+                <StrategyComparisonTable
+                  data={comparisonData}
+                  loading={compLoading}
+                  window={compWindow}
+                  onWindowChange={setCompWindow}
+                />
+                <ExposureHeatmap data={exposureData} loading={expLoading} />
               </>
             )}
 

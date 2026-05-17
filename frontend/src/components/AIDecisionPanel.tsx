@@ -4,12 +4,6 @@ import { AIConfidenceDisplay } from '@/components/AIConfidenceDisplay'
 import { useAIDecisions } from '@/hooks/useAIDecisions'
 import { AIDecision, AIRecommendation } from '@/lib/api'
 
-function recColor(rec: AIRecommendation): string {
-  if (rec === 'proceed') return 'text-accent-green'
-  if (rec === 'hold') return 'text-yellow-400'
-  return 'text-red-400'
-}
-
 function RecBadge({ rec }: { rec: AIRecommendation }) {
   return (
     <span
