@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     VERSION: str = "0.1.0"
     MODE: Literal["paper", "live"] = "paper"
     DEBUG: bool = False
+    ENVIRONMENT: Literal["dev", "staging", "prod"] = "dev"
 
     DATABASE_URL: str = "postgresql://trading:trading@localhost:5432/trading"
     REDIS_URL: str = "redis://localhost:6379"
@@ -25,13 +26,9 @@ class Settings(BaseSettings):
     AI_API_KEY: str = ""
     AI_MODEL: str = "claude-sonnet-4-6"
 
-    # ── Telegram ──────────────────────────────────────────────────────────
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
 
-    # ── TradingView ───────────────────────────────────────────────────────
-    # Shared secret validated on every incoming webhook.
-    # Leave empty to accept all webhooks (not recommended for production).
     TRADINGVIEW_WEBHOOK_SECRET: str = ""
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
