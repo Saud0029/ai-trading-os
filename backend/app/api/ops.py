@@ -2,16 +2,15 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from app.core.config import settings
 from app.ops.alerts import alert_store
 from app.ops.log_buffer import get_buffer_capacity, get_buffer_size, get_recent_logs
 from app.ops.metrics import collect_system_metrics
 from app.ops.schemas import (
-    Alert,
     AlertsResponse,
     DetailedHealthResponse,
     LogEntry,
@@ -43,10 +42,12 @@ async def get_detailed_health() -> DetailedHealthResponse:
 
     any_error = any(s.status == "error" for s in services)
     any_degraded = any(s.status == "degraded" for s in services)
-    overall: str = "unhealthy" if any_error else "degraded" if any_degraded else "healthy"
+    overall: Literal["healthy", "degraded", "unhealthy"] = (
+        "unhealthy" if any_error else "degraded" if any_degraded else "healthy"
+    )
 
     return DetailedHealthResponse(
-        status=overall,  # type: ignore[arg-type]
+        status=overall,
         environment=settings.ENVIRONMENT,
         services=services,
         metrics=metrics,
@@ -70,7 +71,8 @@ async def get_alerts() -> AlertsResponse:
 
 @router.delete("/alerts/{alert_id}", status_code=204, summary="Acknowledge an alert")
 async def acknowledge_alert(alert_id: str) -> None:
-    alert_store.acknowledge(alert_id)
+    if not alert_store.acknowledge(alert_id):
+        raise HTTPException(status_code=404, detail="Alert not found or already resolved")
 
 
 @router.get("/logs", response_model=LogsResponse, summary="Recent log entries from ring buffer")
