@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.ai import router as ai_router
 from app.api.health import router as health_router
 from app.api.integrations import router as integrations_router
+from app.api.ops import router as ops_router
 from app.api.pnl import router as pnl_router
 from app.api.portfolio import router as portfolio_router
 from app.api.positions import router as positions_router
@@ -20,3 +21,4 @@ api_router.include_router(strategies_router)
 api_router.include_router(risk_router)
 api_router.include_router(ai_router)
 api_router.include_router(integrations_router)
+api_router.include_router(ops_router)

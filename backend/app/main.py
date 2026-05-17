@@ -4,6 +4,7 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.responses import Response
 
 import app.models  # noqa: F401 — registers all ORM models including AIDecision, AILesson
 import app.strategies  # noqa: F401 — triggers @register decorators for all strategy impls
@@ -21,7 +22,13 @@ from app.integrations.manager import integration_manager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     configure_logging(debug=settings.DEBUG)
     setup_event_broadcasting()
-    logger.info("startup", app=settings.APP_NAME, mode=settings.MODE, version=settings.VERSION)
+    logger.info(
+        "startup",
+        app=settings.APP_NAME,
+        mode=settings.MODE,
+        environment=settings.ENVIRONMENT,
+        version=settings.VERSION,
+    )
 
     await init_db()
     await init_ai_tables()
@@ -74,5 +81,17 @@ async def root() -> dict:
         "app": settings.APP_NAME,
         "version": settings.VERSION,
         "mode": settings.MODE,
+        "environment": settings.ENVIRONMENT,
         "docs": "/api/docs",
     }
+
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics() -> Response:
+    import asyncio as _asyncio
+    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+    from app.ops.metrics import collect_system_metrics, update_prometheus_gauges
+
+    metrics = await _asyncio.to_thread(collect_system_metrics)
+    update_prometheus_gauges(metrics)
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
