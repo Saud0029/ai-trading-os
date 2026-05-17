@@ -16,6 +16,7 @@ import { ActiveStrategiesPanel } from '@/components/ActiveStrategiesPanel'
 import { ActivityFeed } from '@/components/ActivityFeed'
 import { AgentActivityPanel } from '@/components/AgentActivityPanel'
 import { AIDecisionPanel } from '@/components/AIDecisionPanel'
+import { IntegrationStatusPanel } from '@/components/IntegrationStatusPanel'
 import { LearningHistorySection } from '@/components/LearningHistorySection'
 import { DailyLossIndicator } from '@/components/DailyLossIndicator'
 import { ExposurePanel } from '@/components/ExposurePanel'
@@ -456,6 +457,13 @@ export default function Dashboard() {
                 <AgentActivityPanel />
                 <AIDecisionPanel />
                 <LearningHistorySection />
+              </>
+            )}
+
+            {/* ── INTEGRATIONS ───────────────────────────────────────────── */}
+            {section === 'integrations' && (
+              <>
+                <IntegrationStatusPanel />
               </>
             )}
 

@@ -9,11 +9,12 @@ import app.models  # noqa: F401 — registers all ORM models including AIDecisio
 import app.strategies  # noqa: F401 — triggers @register decorators for all strategy impls
 from app.ai.manager import agent_manager
 from app.api.router import api_router
-from app.api.ws import broadcast_ai_channels, router as ws_router, setup_event_broadcasting
+from app.api.ws import broadcast_ai_channels, broadcast_integration_channels, router as ws_router, setup_event_broadcasting
 from app.core.config import settings
 from app.core.database import init_ai_tables, init_db
 from app.core.logging import configure_logging, logger
 from app.core.redis import close_redis, get_redis
+from app.integrations.manager import integration_manager
 
 
 @asynccontextmanager
@@ -26,15 +27,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await init_ai_tables()
     await get_redis()
     await agent_manager.start_all()
+    await integration_manager.start_all()
+
     ai_ws_task = asyncio.create_task(broadcast_ai_channels(), name="ai_ws_bridge")
+    int_ws_task = asyncio.create_task(broadcast_integration_channels(), name="int_ws_bridge")
 
     yield
 
-    ai_ws_task.cancel()
-    try:
-        await ai_ws_task
-    except asyncio.CancelledError:
-        pass
+    for task in (ai_ws_task, int_ws_task):
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    await integration_manager.stop_all()
     await agent_manager.stop_all()
     await close_redis()
     logger.info("shutdown", app=settings.APP_NAME)

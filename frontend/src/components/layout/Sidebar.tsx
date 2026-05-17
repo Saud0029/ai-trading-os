@@ -5,6 +5,7 @@ import {
   Cpu,
   LayoutDashboard,
   Layers,
+  Link2,
   type LucideIcon,
   Server,
   Shield,
@@ -22,6 +23,7 @@ export type NavSection =
   | 'risk'
   | 'infrastructure'
   | 'ai'
+  | 'integrations'
 
 interface NavItem {
   id: NavSection
@@ -37,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'strategies', label: 'Strategies', icon: Cpu, group: 'TRADING' },
   { id: 'risk', label: 'Risk Monitor', icon: Shield, group: 'RISK' },
   { id: 'ai', label: 'AI & Agents', icon: BrainCircuit, group: 'AI' },
+  { id: 'integrations', label: 'Integrations', icon: Link2, group: 'SYSTEM' },
   { id: 'infrastructure', label: 'Infrastructure', icon: Server, group: 'SYSTEM' },
 ]
 
@@ -108,7 +111,7 @@ export function Sidebar({ active, onNavigate, mode, wsConnected }: SidebarProps)
             {wsConnected ? 'Connected' : 'Disconnected'}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-slate-700 block">v6.0.0 · Phase 6</span>
+        <span className="font-mono text-[10px] text-slate-700 block">v7.0.0 · Phase 7</span>
       </div>
     </aside>
   )

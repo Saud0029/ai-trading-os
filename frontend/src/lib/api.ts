@@ -250,6 +250,38 @@ export interface DecisionFilters {
   page_size?: number
 }
 
+// ── Integrations ───────────────────────────────────────────────────────────
+
+export type ConnectionState = 'connected' | 'disconnected' | 'connecting' | 'error' | 'disabled'
+
+export interface IntegrationStatus {
+  name: string
+  integration_type: string
+  state: ConnectionState
+  last_connected: string | null
+  last_event_at: string | null
+  error: string | null
+  events_received: number
+  reconnect_count: number
+  latency_ms: number | null
+}
+
+export interface AllIntegrationsStatus {
+  integrations: IntegrationStatus[]
+  market_feed_active: boolean
+  last_tick_at: string | null
+  checked_at: string
+}
+
+export interface TradingViewWebhookPayload {
+  secret: string
+  symbol: string
+  action: string
+  price?: number
+  strategy?: string
+  message?: string
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
 
@@ -320,5 +352,22 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ retention_days, confirm: true }),
       }),
+  },
+
+  integrations: {
+    status: () => request<AllIntegrationsStatus>('/integrations/status'),
+    integrationStatus: (name: string) => request<IntegrationStatus>(`/integrations/status/${name}`),
+    tradingviewWebhook: (payload: TradingViewWebhookPayload) =>
+      request<{ accepted: boolean; symbol: string; action: string; received_at: string }>(
+        '/integrations/tradingview/webhook',
+        { method: 'POST', body: JSON.stringify(payload) },
+      ),
+    telegramNotify: (text: string) => {
+      const q = new URLSearchParams({ text })
+      return request<{ sent: boolean; text: string }>(
+        `/integrations/telegram/notify?${q}`,
+        { method: 'POST' },
+      )
+    },
   },
 }
