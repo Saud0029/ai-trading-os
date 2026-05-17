@@ -406,6 +406,71 @@ export interface PortfolioOverview {
   computed_at: string
 }
 
+// ── Ops ────────────────────────────────────────────────────────────────────
+
+export interface SystemMetrics {
+  cpu_percent: number
+  memory_percent: number
+  memory_used_mb: number
+  memory_total_mb: number
+  disk_percent: number
+  disk_used_gb: number
+  disk_total_gb: number
+  timestamp: string
+}
+
+export type OpsServiceStatusValue = 'ok' | 'degraded' | 'error' | 'unknown'
+
+export interface OpsServiceStatus {
+  name: string
+  status: OpsServiceStatusValue
+  latency_ms: number | null
+  error: string | null
+  last_checked: string
+}
+
+export type AlertSeverity = 'info' | 'warning' | 'critical'
+
+export interface Alert {
+  id: string
+  severity: AlertSeverity
+  title: string
+  message: string
+  source: string
+  fired_at: string
+  resolved_at: string | null
+  acknowledged: boolean
+}
+
+export interface AlertsResponse {
+  alerts: Alert[]
+  total: number
+  checked_at: string
+}
+
+export interface LogEntry {
+  timestamp: string
+  level: string
+  logger: string
+  message: string
+  extra: Record<string, unknown>
+}
+
+export interface LogsResponse {
+  entries: LogEntry[]
+  total_buffered: number
+  buffer_capacity: number
+}
+
+export interface DetailedHealthResponse {
+  status: 'healthy' | 'degraded' | 'unhealthy'
+  environment: string
+  services: OpsServiceStatus[]
+  metrics: SystemMetrics
+  active_alerts: number
+  checked_at: string
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
 
@@ -510,5 +575,20 @@ export const api = {
       request<TradeStatistics>(`/portfolio/stats?window=${window}`),
     exposure: () =>
       request<ExposureReport>('/portfolio/exposure'),
+  },
+
+  ops: {
+    metrics: () => request<SystemMetrics>('/ops/metrics'),
+    services: () => request<OpsServiceStatus[]>('/ops/services'),
+    alerts: () => request<AlertsResponse>('/ops/alerts'),
+    acknowledgeAlert: (id: string) =>
+      request<void>(`/ops/alerts/${id}`, { method: 'DELETE' }),
+    detailedHealth: () => request<DetailedHealthResponse>('/ops/health/detailed'),
+    logs: (params?: { limit?: number; level?: string }) => {
+      const q = new URLSearchParams()
+      if (params?.limit != null) q.set('limit', String(params.limit))
+      if (params?.level) q.set('level', params.level)
+      return request<LogsResponse>(`/ops/logs?${q}`)
+    },
   },
 }
