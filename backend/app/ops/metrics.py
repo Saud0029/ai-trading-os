@@ -1,22 +1,35 @@
 from __future__ import annotations
 
-from datetime import datetime, UTC
+import os as _os
+from datetime import UTC, datetime
 
 import psutil
-from prometheus_client import Gauge
+from prometheus_client import REGISTRY, Gauge
 
 from app.ops.schemas import SystemMetrics
 
-_cpu_gauge = Gauge("trading_os_cpu_percent", "CPU usage percentage")
-_mem_gauge = Gauge("trading_os_memory_percent", "Memory usage percentage")
-_disk_gauge = Gauge("trading_os_disk_percent", "Disk usage percentage")
-_mem_used_gauge = Gauge("trading_os_memory_used_mb", "Memory used MB")
-_mem_total_gauge = Gauge("trading_os_memory_total_mb", "Memory total MB")
+__all__ = ["collect_system_metrics", "update_prometheus_gauges"]
+
+_DISK_PATH = "C:\\" if _os.name == "nt" else "/"
+
+
+def _gauge(name: str, doc: str) -> Gauge:
+    try:
+        return Gauge(name, doc)
+    except ValueError:
+        return REGISTRY._names_to_collectors[name]  # type: ignore[return-value]
+
+
+_cpu_gauge = _gauge("trading_os_cpu_percent", "CPU usage percentage")
+_mem_gauge = _gauge("trading_os_memory_percent", "Memory usage percentage")
+_disk_gauge = _gauge("trading_os_disk_percent", "Disk usage percentage")
+_mem_used_gauge = _gauge("trading_os_memory_used_mb", "Memory used MB")
+_mem_total_gauge = _gauge("trading_os_memory_total_mb", "Memory total MB")
 
 
 def collect_system_metrics() -> SystemMetrics:
     mem = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
+    disk = psutil.disk_usage(_DISK_PATH)
     cpu = psutil.cpu_percent(interval=0.1)
 
     return SystemMetrics(
