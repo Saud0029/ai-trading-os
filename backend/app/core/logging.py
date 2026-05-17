@@ -1,6 +1,8 @@
 import logging
 import structlog
 
+from app.ops.log_buffer import log_buffer_processor
+
 
 def configure_logging(debug: bool = False) -> None:
     log_level = logging.DEBUG if debug else logging.INFO
@@ -9,6 +11,7 @@ def configure_logging(debug: bool = False) -> None:
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),
+        log_buffer_processor,
     ]
 
     if debug:
