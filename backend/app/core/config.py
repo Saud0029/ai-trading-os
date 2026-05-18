@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "AI Trading OS"
     VERSION: str = "0.1.0"
-    MODE: Literal["paper", "live"] = "paper"
+    MODE: Literal["paper", "live", "backtest"] = "paper"
     DEBUG: bool = False
     ENVIRONMENT: Literal["dev", "staging", "prod"] = "dev"
 

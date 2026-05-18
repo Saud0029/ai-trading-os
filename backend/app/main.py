@@ -33,23 +33,31 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await init_db()
     await init_ai_tables()
     await get_redis()
-    await agent_manager.start_all()
-    await integration_manager.start_all()
+
+    if settings.MODE != "backtest":
+        await agent_manager.start_all()
+        await integration_manager.start_all()
+    else:
+        logger.info("agent startup skipped", mode=settings.MODE)
 
     ai_ws_task = asyncio.create_task(broadcast_ai_channels(), name="ai_ws_bridge")
     int_ws_task = asyncio.create_task(broadcast_integration_channels(), name="int_ws_bridge")
 
+    from app.backtest.data.live_recorder import run_live_recorder
+    bt_recorder_task = asyncio.create_task(run_live_recorder(), name="bt_live_recorder")
+
     yield
 
-    for task in (ai_ws_task, int_ws_task):
+    for task in (ai_ws_task, int_ws_task, bt_recorder_task):
         task.cancel()
         try:
             await task
         except asyncio.CancelledError:
             pass
 
-    await integration_manager.stop_all()
-    await agent_manager.stop_all()
+    if settings.MODE != "backtest":
+        await integration_manager.stop_all()
+        await agent_manager.stop_all()
     await close_redis()
     logger.info("shutdown", app=settings.APP_NAME)
 
