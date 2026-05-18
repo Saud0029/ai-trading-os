@@ -23,33 +23,67 @@ async def seed_range(
     end: datetime,
 ) -> int:
     """
-    Fetch OHLCV data from Binance testnet and write to DB.
-    Returns number of bars written.
+    Fetch OHLCV data and write to DB. Returns number of bars written.
+
+    Primary source: Binance testnet (when BINANCE_TESTNET=True).
+    Automatic fallback: public Binance mainnet for historical candles
+    that testnet does not carry (testnet only holds recent data).
+    Fallback is read-only market data — live trading/testnet behaviour
+    is entirely unaffected.
     """
+    ccxt_symbol = _normalize_symbol(symbol)
+    since_ms = int(start.timestamp() * 1000)
+    end_ms = int(end.timestamp() * 1000)
+    use_testnet = settings.BINANCE_TESTNET
+
     exchange = ccxt.binance({
         "apiKey": settings.BINANCE_API_KEY,
         "secret": settings.BINANCE_API_SECRET,
         "options": {"defaultType": "spot"},
     })
-    if settings.BINANCE_TESTNET:
+    if use_testnet:
         exchange.set_sandbox_mode(True)
 
+    # active_exchange may switch to public mainnet if testnet has no history
+    active_exchange = exchange
+    fallback_exchange: ccxt.Exchange | None = None
+    source = "binance_testnet" if use_testnet else "binance_mainnet"
+
+    logger.info(
+        "[BACKTEST] Seeder starting",
+        symbol=ccxt_symbol,
+        timeframe=timeframe,
+        since_ms=since_ms,
+        end_ms=end_ms,
+        testnet=use_testnet,
+    )
+
     total_written = 0
-    since_ms = int(start.timestamp() * 1000)
-    end_ms = int(end.timestamp() * 1000)
-    ccxt_symbol = symbol.replace("USDT", "/USDT").replace("BTC", "BTC") if "/" not in symbol else symbol
-    # Normalize: BTCUSDT -> BTC/USDT
-    if "/" not in ccxt_symbol:
-        # Try standard normalization: last 4 chars = quote (USDT/BUSD/BTC/ETH)
-        for quote in ("USDT", "BUSD", "BTC", "ETH", "BNB"):
-            if ccxt_symbol.endswith(quote):
-                base = ccxt_symbol[:-len(quote)]
-                ccxt_symbol = f"{base}/{quote}"
-                break
 
     try:
         while since_ms < end_ms:
-            bars_raw = await _fetch_with_retry(exchange, ccxt_symbol, timeframe, since_ms)
+            logger.info(
+                "[BACKTEST] Fetching batch",
+                symbol=ccxt_symbol,
+                timeframe=timeframe,
+                since=since_ms,
+                limit=_CANDLES_PER_REQUEST,
+            )
+            bars_raw = await _fetch_with_retry(active_exchange, ccxt_symbol, timeframe, since_ms)
+
+            # Testnet carries no historical klines — fall back to public mainnet once.
+            if not bars_raw and use_testnet and active_exchange is exchange:
+                logger.info(
+                    "[BACKTEST] Testnet returned no candles, switching to public mainnet for historical OHLCV",
+                    symbol=ccxt_symbol,
+                    timeframe=timeframe,
+                    since_ms=since_ms,
+                )
+                fallback_exchange = ccxt.binance({"options": {"defaultType": "spot"}})
+                active_exchange = fallback_exchange
+                source = "binance_mainnet"
+                bars_raw = await _fetch_with_retry(active_exchange, ccxt_symbol, timeframe, since_ms)
+
             if not bars_raw:
                 break
 
@@ -67,7 +101,7 @@ async def seed_range(
                     low=float(l),
                     close=float(c),
                     volume=float(v),
-                    source="binance_testnet",
+                    source=source,
                     is_partial=False,
                 ))
 
@@ -82,9 +116,22 @@ async def seed_range(
             await asyncio.sleep(_RATE_LIMIT_DELAY)
     finally:
         await exchange.close()
+        if fallback_exchange is not None:
+            await fallback_exchange.close()
 
     logger.info("[BACKTEST] Seeding complete", symbol=symbol, timeframe=timeframe, total_bars=total_written)
     return total_written
+
+
+def _normalize_symbol(symbol: str) -> str:
+    """Convert Binance-style symbol to ccxt format: BTCUSDT -> BTC/USDT."""
+    if "/" in symbol:
+        return symbol
+    for quote in ("USDT", "BUSD", "BTC", "ETH", "BNB"):
+        if symbol.endswith(quote):
+            base = symbol[: -len(quote)]
+            return f"{base}/{quote}"
+    return symbol
 
 
 async def _fetch_with_retry(
