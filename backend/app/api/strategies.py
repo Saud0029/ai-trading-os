@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 
 from app.schemas.strategy import StrategyCreateRequest, StrategyOut, StrategySignalOut
 from app.services.strategy_service import strategy_service
@@ -64,11 +64,12 @@ async def resume_strategy(strategy_id: str) -> dict[str, Any]:
 
 
 @router.delete("/{strategy_id}", status_code=204)
-async def remove_strategy(strategy_id: str) -> None:
+async def remove_strategy(strategy_id: str) -> Response:
     try:
         await strategy_service.remove_strategy(strategy_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    return Response(status_code=204)
 
 
 @router.post("/{strategy_id}/analyze", response_model=StrategySignalOut)

@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from app.core.config import settings
 from app.ops.alerts import alert_store
@@ -70,9 +70,10 @@ async def get_alerts() -> AlertsResponse:
 
 
 @router.delete("/alerts/{alert_id}", status_code=204, summary="Acknowledge an alert")
-async def acknowledge_alert(alert_id: str) -> None:
+async def acknowledge_alert(alert_id: str) -> Response:
     if not alert_store.acknowledge(alert_id):
         raise HTTPException(status_code=404, detail="Alert not found or already resolved")
+    return Response(status_code=204)
 
 
 @router.get("/logs", response_model=LogsResponse, summary="Recent log entries from ring buffer")
