@@ -17,7 +17,7 @@ class EventStore:
                 text(
                     "INSERT INTO agent_events "
                     "(event_id, agent_name, event_type, payload, correlation_id, created_at) "
-                    "VALUES (:eid, :name, :etype, :payload::jsonb, :cid, :created_at)"
+                    "VALUES (:eid, :name, :etype, CAST(:payload AS jsonb), :cid, :created_at)"
                 ),
                 {
                     "eid": event.event_id,
