@@ -71,18 +71,32 @@ async def seed_range(
             )
             bars_raw = await _fetch_with_retry(active_exchange, ccxt_symbol, timeframe, since_ms)
 
-            # Testnet carries no historical klines — fall back to public mainnet once.
-            if not bars_raw and use_testnet and active_exchange is exchange:
-                logger.info(
-                    "[BACKTEST] Testnet returned no candles, switching to public mainnet for historical OHLCV",
-                    symbol=ccxt_symbol,
-                    timeframe=timeframe,
-                    since_ms=since_ms,
-                )
-                fallback_exchange = ccxt.binance({"options": {"defaultType": "spot"}})
-                active_exchange = fallback_exchange
-                source = "binance_mainnet"
-                bars_raw = await _fetch_with_retry(active_exchange, ccxt_symbol, timeframe, since_ms)
+            # Testnet ignores the `since` parameter and returns only recent candles.
+            # Detect this by checking whether any returned bar actually falls within
+            # the requested window — if none do, the data is useless and we must
+            # fall back to the public mainnet endpoint (read-only market data).
+            if use_testnet and active_exchange is exchange:
+                in_window = [r for r in bars_raw if r[0] < end_ms] if bars_raw else []
+                if not in_window:
+                    logger.info(
+                        "[BACKTEST] Switching to public Binance historical endpoint",
+                        initial_exchange="binance_testnet",
+                        fallback_exchange="binance_mainnet",
+                        symbol=ccxt_symbol,
+                        timeframe=timeframe,
+                        since_ms=since_ms,
+                        testnet_returned=len(bars_raw),
+                    )
+                    fallback_exchange = ccxt.binance({"options": {"defaultType": "spot"}})
+                    active_exchange = fallback_exchange
+                    source = "binance_mainnet"
+                    bars_raw = await _fetch_with_retry(active_exchange, ccxt_symbol, timeframe, since_ms)
+                    logger.info(
+                        "[BACKTEST] Fallback returned candles",
+                        count=len(bars_raw),
+                        symbol=ccxt_symbol,
+                        timeframe=timeframe,
+                    )
 
             if not bars_raw:
                 break
