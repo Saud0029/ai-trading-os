@@ -120,8 +120,10 @@ async def _run_single(run_id: str, config: BacktestConfig) -> None:
     bars = await fetch_bars(config.symbol, config.timeframe, config.start_date, config.end_date)
     logger.info("[BACKTEST] Bars fetched", run_id=run_id, bar_count=len(bars))
 
+    loop = asyncio.get_event_loop()
+
     def progress_cb(done: int, total: int) -> None:
-        asyncio.get_event_loop().call_soon_threadsafe(
+        loop.call_soon_threadsafe(
             asyncio.ensure_future,
             _publish_progress(
                 run_id,
