@@ -33,5 +33,9 @@ def configure_logging(debug: bool = False) -> None:
         logger_factory=structlog.PrintLoggerFactory(),
     )
 
+    # Bridge stdlib logging so third-party libraries (ccxt, sqlalchemy, etc.)
+    # are not silently filtered by the default WARNING root logger.
+    logging.basicConfig(level=log_level, force=True)
+
 
 logger = structlog.get_logger()
