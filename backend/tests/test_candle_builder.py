@@ -64,3 +64,37 @@ def test_rolling_history_cap() -> None:
         hour = i // 60
         cb.update("BTCUSDT", 100.0 + i, datetime(2024, 1, 1, hour, minute, 0, tzinfo=timezone.utc))
     assert len(cb.get_candles("BTC/USDT")) <= 200
+
+
+def test_stale_tick_discarded() -> None:
+    cb = CandleBuilder()
+    cb.update("BTCUSDT", 50000.0, _ts(10, 0))
+    cb.update("BTCUSDT", 50200.0, _ts(10, 0))
+    # Close minute 10:00
+    cb.update("BTCUSDT", 50300.0, _ts(10, 1))
+    # Stale tick from past minute — must be discarded, no candle returned
+    result = cb.update("BTCUSDT", 49000.0, _ts(9, 59))
+    assert result is None
+    # State must still be at minute 10:01 (not corrupted)
+    assert cb.latest_price("BTC/USDT") == Decimal("50300")
+
+
+def test_get_candles_count_zero() -> None:
+    cb = CandleBuilder()
+    cb.update("BTCUSDT", 50000.0, _ts(10, 0))
+    cb.update("BTCUSDT", 50100.0, _ts(10, 1))
+    assert cb.get_candles("BTC/USDT", count=0) == []
+
+
+def test_multiple_symbols_isolated() -> None:
+    cb = CandleBuilder()
+    cb.update("BTCUSDT", 50000.0, _ts(10, 0))
+    cb.update("ETHUSDT", 3000.0, _ts(10, 0))
+    assert cb.latest_price("BTC/USDT") == Decimal("50000")
+    assert cb.latest_price("ETH/USDT") == Decimal("3000")
+
+
+def test_normalize_unknown_pair_dynamic() -> None:
+    # Should normalize dynamically even if not in the static map
+    assert normalize_symbol("XRPUSDT") == "XRP/USDT"
+    assert normalize_symbol("ADAUSDT") == "ADA/USDT"

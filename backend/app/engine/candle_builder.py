@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import re
 from collections import deque
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, TypedDict
 
 from app.strategies.base import Candle
 
@@ -16,15 +17,31 @@ _SYMBOL_MAP: dict[str, str] = {
     "SOLUSDT": "SOL/USDT",
 }
 
+_QUOTE_RE = re.compile(r'^([A-Z]{2,10})(USDT|BUSD|BTC|ETH|BNB)$')
+
 
 def normalize_symbol(raw: str) -> str:
-    return _SYMBOL_MAP.get(raw.upper(), raw)
+    upper = raw.upper()
+    if upper in _SYMBOL_MAP:
+        return _SYMBOL_MAP[upper]
+    m = _QUOTE_RE.match(upper)
+    if m:
+        return f"{m.group(1)}/{m.group(2)}"
+    return raw
+
+
+class _OpenBar(TypedDict):
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    minute: datetime
 
 
 class CandleBuilder:
     def __init__(self) -> None:
         self._candles: dict[str, deque[Candle]] = {}
-        self._current: dict[str, dict] = {}
+        self._current: dict[str, _OpenBar] = {}
 
     def update(self, symbol_raw: str, price: float, timestamp: datetime) -> Optional[Candle]:
         symbol = normalize_symbol(symbol_raw)
@@ -41,6 +58,9 @@ class CandleBuilder:
             }
             return None
 
+        if minute < current["minute"]:  # discard stale ticks
+            return None
+
         if minute != current["minute"]:
             closed = Candle(
                 timestamp=current["minute"],
@@ -48,7 +68,7 @@ class CandleBuilder:
                 high=current["high"],
                 low=current["low"],
                 close=current["close"],
-                volume=Decimal("0"),
+                volume=Decimal("0"),  # miniTicker stream has no per-tick volume
             )
             if symbol not in self._candles:
                 self._candles[symbol] = deque(maxlen=_HISTORY_SIZE)
@@ -65,6 +85,8 @@ class CandleBuilder:
         return None
 
     def get_candles(self, symbol: str, count: int = _HISTORY_SIZE) -> list[Candle]:
+        if count <= 0:
+            return []
         hist = self._candles.get(symbol)
         if not hist:
             return []
