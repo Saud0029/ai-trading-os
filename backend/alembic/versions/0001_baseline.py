@@ -89,7 +89,6 @@ def upgrade() -> None:
             nullable=False,
         ),
     )
-    op.create_index("ix_positions_symbol", "positions", ["symbol"])
 
     # ── ohlcv_bars ────────────────────────────────────────────────────────────
     op.create_table(
@@ -144,9 +143,6 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-    )
-    op.create_index(
-        "ix_strategy_instances_strategy_id", "strategy_instances", ["strategy_id"]
     )
 
     # ── backtest_runs ─────────────────────────────────────────────────────────
