@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.database import init_ai_tables, init_db
 from app.core.logging import configure_logging, logger
 from app.core.redis import close_redis, get_redis
+from app.engine.trading_loop import trading_loop
 from app.integrations.manager import integration_manager
 
 
@@ -34,9 +35,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await init_ai_tables()
     await get_redis()
 
+    trade_loop_task: asyncio.Task | None = None
     if settings.MODE != "backtest":
         await agent_manager.start_all()
         await integration_manager.start_all()
+        trade_loop_task = asyncio.create_task(trading_loop.start(), name="trading_loop")
     else:
         logger.info("agent startup skipped", mode=settings.MODE)
 
@@ -48,10 +51,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
+    # Signal trading loop to stop cleanly before cancelling the task
+    if trade_loop_task is not None:
+        await trading_loop.stop()
+
     for task in (ai_ws_task, int_ws_task, bt_recorder_task):
         task.cancel()
         try:
             await task
+        except asyncio.CancelledError:
+            pass
+
+    if trade_loop_task is not None:
+        trade_loop_task.cancel()
+        try:
+            await trade_loop_task
         except asyncio.CancelledError:
             pass
 
