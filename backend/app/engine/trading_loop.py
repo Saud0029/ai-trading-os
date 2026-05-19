@@ -33,15 +33,16 @@ _MIN_CANDLES = 20
 class TradingLoop:
     def __init__(self) -> None:
         self._broker = PaperBroker()
-        self._stop_event = asyncio.Event()
+        self._stop_event: asyncio.Event | None = None
 
     async def start(self) -> None:
-        self._stop_event.clear()
+        self._stop_event = asyncio.Event()
         logger.info("trading_loop_starting")
         await self._run()
 
     async def stop(self) -> None:
-        self._stop_event.set()
+        if self._stop_event is not None:
+            self._stop_event.set()
 
     # ── Main loop ────────────────────────────────────────────────────────────
 
@@ -53,7 +54,7 @@ class TradingLoop:
         logger.info("trading_loop_subscribed")
         try:
             async for message in pubsub.listen():
-                if self._stop_event.is_set():
+                if self._stop_event is not None and self._stop_event.is_set():
                     break
                 if message["type"] != "message":
                     continue
@@ -122,6 +123,7 @@ class TradingLoop:
                             "symbol": symbol,
                             "action": signal.action,
                             "confidence": signal.confidence,
+                            "status": "pending",  # execution not yet confirmed
                         },
                     ))
                     await self._execute_signal(strategy, signal, current_price, db)
@@ -151,6 +153,12 @@ class TradingLoop:
         )
         strategy_open = result.scalars().all()
         if len(strategy_open) >= strategy.config.max_open_trades:
+            logger.debug(
+                "max_open_trades_reached",
+                strategy_id=strategy.config.strategy_id,
+                open_count=len(strategy_open),
+                max=strategy.config.max_open_trades,
+            )
             return
 
         entry_price = signal.entry_price or price
@@ -171,6 +179,8 @@ class TradingLoop:
                 else entry_price * (1 - _TAKE_PROFIT_PCT)
             )
 
+        # Balance read-modify-write is safe here because TradingLoop processes
+        # one tick at a time in the async for loop — no concurrent execution.
         account_balance = await get_balance()
         daily_pnl = await get_daily_pnl()
 
@@ -261,6 +271,14 @@ class TradingLoop:
                 mode="paper",
             ))
         else:
+            if existing_pos.side != side:
+                logger.warning(
+                    "position_side_conflict",
+                    symbol=signal.symbol,
+                    existing_side=existing_pos.side,
+                    new_side=side,
+                )
+                return
             existing_pos.avg_entry_price = calc_avg_entry(
                 existing_pos.quantity, existing_pos.avg_entry_price,
                 fill.filled_quantity, fill.fill_price,
@@ -322,7 +340,14 @@ class TradingLoop:
                 hit_sl = bool(trade.stop_loss and price >= trade.stop_loss)
 
             if hit_tp or hit_sl:
-                await self._close_trade(trade, price, db, reason="tp" if hit_tp else "sl")
+                try:
+                    await self._close_trade(trade, price, db, reason="tp" if hit_tp else "sl")
+                except Exception as exc:
+                    logger.warning(
+                        "close_trade_error",
+                        trade_id=str(trade.id),
+                        error=str(exc),
+                    )
 
     async def _close_trade(
         self, trade: Any, exit_price: Decimal, db: AsyncSession, reason: str = "manual"
