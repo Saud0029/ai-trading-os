@@ -4,9 +4,9 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import settings
+from app.models.declarative_base import Base  # re-exported for backwards compat
 
 _async_url = settings.DATABASE_URL.replace(
     "postgresql://", "postgresql+asyncpg://"
@@ -18,6 +18,12 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
+    pool_recycle=1800,
+    pool_timeout=30,
+    connect_args={
+        "statement_timeout": "10000",
+        "command_timeout": 60,
+    },
 )
 
 SessionLocal = async_sessionmaker(
@@ -27,30 +33,33 @@ SessionLocal = async_sessionmaker(
 )
 
 
-class Base(DeclarativeBase):
-    pass
-
-
 async def get_db() -> AsyncSession:  # type: ignore[return]
     async with SessionLocal() as session:
         yield session
 
 
 async def init_db() -> None:
+    """Validate that Alembic migrations have been applied.
+
+    Checks that agent_events exists (created by migration 0002).
+    Fails fast with a clear message if migrations have not been run.
+    """
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        result = await conn.execute(text("SELECT to_regclass('agent_events')"))
+        table_name = result.scalar()
+        if table_name is None:
+            raise RuntimeError(
+                "Database schema not initialized. "
+                "Run: alembic upgrade head"
+            )
 
 
 async def init_ai_tables() -> None:
-    """Create agent_events as a monthly-partitioned table (raw SQL, not ORM)."""
-    async with engine.begin() as conn:
-        await conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS agent_events (
-                event_id       TEXT NOT NULL,
-                agent_name     TEXT NOT NULL,
-                event_type     TEXT NOT NULL,
-                payload        JSONB NOT NULL,
-                correlation_id TEXT NOT NULL,
-                created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-            ) PARTITION BY RANGE (created_at)
-        """))
+    """Deprecated stub — replaced by Alembic migration 0002.
+
+    Kept temporarily so main.py can still import the name until Task 10
+    removes the call site.  This function is a no-op.
+    """
+
+
+__all__ = ["Base", "engine", "SessionLocal", "get_db", "init_db", "init_ai_tables"]
