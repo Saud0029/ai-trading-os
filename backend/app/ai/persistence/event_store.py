@@ -1,61 +1,22 @@
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime
 from typing import Optional
 
 import structlog
-from asyncpg import DeadlockDetectedError
 from sqlalchemy import text
 
+from app.ai.persistence.event_writer import event_writer
 from app.ai.schemas.events import AgentEvent
 from app.core.database import SessionLocal, engine
 
 logger = structlog.get_logger(__name__)
 
-_DEADLOCK_MAX_RETRIES = 3
-_DEADLOCK_BASE_DELAY = 0.05  # seconds
-
 
 class EventStore:
-    async def save_event(self, event: AgentEvent) -> None:
-        for attempt in range(_DEADLOCK_MAX_RETRIES):
-            try:
-                async with engine.begin() as conn:
-                    await self._ensure_partition(conn, event.timestamp)
-                    await conn.execute(
-                        text(
-                            "INSERT INTO agent_events "
-                            "(event_id, agent_name, event_type, payload, correlation_id, created_at) "
-                            "VALUES (:eid, :name, :etype, CAST(:payload AS jsonb), :cid, :created_at)"
-                        ),
-                        {
-                            "eid": event.event_id,
-                            "name": event.agent_name,
-                            "etype": event.event_type,
-                            "payload": event.model_dump_json(),
-                            "cid": event.correlation_id,
-                            "created_at": event.timestamp,
-                        },
-                    )
-                return
-            except DeadlockDetectedError:
-                if attempt == _DEADLOCK_MAX_RETRIES - 1:
-                    logger.warning(
-                        "agent_events deadlock: dropping event after retries",
-                        event_id=event.event_id,
-                        agent_name=event.agent_name,
-                        attempts=_DEADLOCK_MAX_RETRIES,
-                    )
-                    return
-                delay = _DEADLOCK_BASE_DELAY * (2 ** attempt)
-                logger.warning(
-                    "agent_events deadlock: retrying",
-                    event_id=event.event_id,
-                    attempt=attempt + 1,
-                    retry_in_seconds=delay,
-                )
-                await asyncio.sleep(delay)
+    async def save_event(self, event: AgentEvent) -> bool:
+        """Delegate to EventWriter queue. Returns True if enqueued, False if dropped."""
+        return await event_writer.enqueue(event)
 
     async def replay(
         self,
