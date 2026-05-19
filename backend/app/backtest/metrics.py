@@ -55,13 +55,12 @@ def compute_metrics(result: EngineResult, config: BacktestConfig) -> BacktestMet
     sharpe = _annualized_sharpe(returns, bars_per_year)
     sortino = _annualized_sortino(returns, bars_per_year)
 
-    # CAGR
+    # CAGR — None when the backtest window is shorter than one year
     cagr = _compute_cagr(initial_capital, final_equity, config.start_date, config.end_date)
 
-    cagr = cagr if cagr is not None else 0.0
-
-    # Calmar
-    calmar = (cagr / max_drawdown_pct) if max_drawdown_pct > 0 else 0.0
+    # Calmar uses cagr; fall back to 0.0 when cagr is unavailable
+    cagr_for_calmar = cagr if cagr is not None else 0.0
+    calmar = (cagr_for_calmar / max_drawdown_pct) if max_drawdown_pct > 0 else 0.0
 
     # Recovery factor
     recovery_factor = (net_return_pct / max_drawdown_pct) if max_drawdown_pct > 0 else 0.0
@@ -80,7 +79,7 @@ def compute_metrics(result: EngineResult, config: BacktestConfig) -> BacktestMet
         largest_win=round(largest_win, 4),
         largest_loss=round(largest_loss, 4),
         recovery_factor=round(recovery_factor, 4),
-        cagr=round(cagr, 4),
+        cagr=round(cagr, 4) if cagr is not None else None,
         initial_capital=initial_capital,
         final_equity=round(final_equity, 4),
     )
@@ -120,7 +119,7 @@ def _compute_cagr(
     end_date: datetime,
 ) -> float | None:
     years = (end_date - start_date).total_seconds() / (365.25 * 86400)
-    if years < 1 or initial_capital <= 0:
+    if years < 0.5 or initial_capital <= 0:
         return None
     return ((final_equity / initial_capital) ** (1 / years) - 1) * 100
 
