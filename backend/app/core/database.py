@@ -54,12 +54,4 @@ async def init_db() -> None:
             )
 
 
-async def init_ai_tables() -> None:
-    """Deprecated stub — replaced by Alembic migration 0002.
-
-    Kept temporarily so main.py can still import the name until Task 10
-    removes the call site.  This function is a no-op.
-    """
-
-
-__all__ = ["Base", "engine", "SessionLocal", "get_db", "init_db", "init_ai_tables"]
+__all__ = ["Base", "engine", "SessionLocal", "get_db", "init_db"]
