@@ -156,10 +156,13 @@ class BaseAgent(ABC):
         await self.publish(AIChannel.AGENT_EVENTS, event.model_dump(mode="json"))
 
         from app.ai.persistence.event_store import event_store
-        try:
-            await event_store.save_event(event)
-        except Exception as exc:
-            logger.warning("event_store_save_failed", agent=self.name, error=str(exc))
+        enqueued = await event_store.save_event(event)
+        if not enqueued:
+            logger.debug(
+                "event_enqueue_dropped",
+                agent=self.name,
+                event_type=event_type,
+            )
 
     def get_status(self) -> AgentStatus:
         now = datetime.now(timezone.utc)
