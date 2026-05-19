@@ -7,14 +7,18 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 # Make `app.*` importable when running alembic from backend/
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.config import settings
-import app.models  # noqa: F401 — registers all ORM models with Base.metadata
-from app.core.database import Base
+# Import Base from the thin declarative_base module — avoids creating a live
+# async engine+pool that would otherwise be triggered by app.core.database.
+from app.models.declarative_base import Base
+import app.models as _models  # noqa: F401 — registers all ORM models with Base.metadata
+_ = _models  # referenced to satisfy linters; import is needed for side-effects
 
 config = context.config
 
@@ -44,7 +48,7 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-def do_run_migrations(connection: object) -> None:
+def do_run_migrations(connection: Connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
         context.run_migrations()
