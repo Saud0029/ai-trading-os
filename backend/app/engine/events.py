@@ -20,6 +20,7 @@ class EventType(str, Enum):
     STRATEGY_PAUSED = "strategy.paused"
     STRATEGY_SIGNAL = "strategy.signal"
     RISK_WARNING = "risk.warning"
+    PNL_UPDATED = "pnl.updated"
 
 
 @dataclass
