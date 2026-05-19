@@ -5,7 +5,7 @@ from sqlalchemy import Numeric, String
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.models.declarative_base import Base
 from app.models.base import TimestampMixin
 
 
