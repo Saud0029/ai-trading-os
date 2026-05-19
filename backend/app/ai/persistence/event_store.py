@@ -59,31 +59,5 @@ class EventStore:
             )
             return result.rowcount  # type: ignore[return-value]
 
-    async def _ensure_partition(self, conn: object, ts: datetime) -> None:
-        year = ts.year
-        month = ts.month
-        if month == 12:
-            next_year, next_month = year + 1, 1
-        else:
-            next_year, next_month = year, month + 1
-
-        partition_name = f"agent_events_{year:04d}_{month:02d}"
-        from_val = f"{year:04d}-{month:02d}-01"
-        to_val = f"{next_year:04d}-{next_month:02d}-01"
-
-        await conn.execute(  # type: ignore[union-attr]
-            text(
-                f"CREATE TABLE IF NOT EXISTS {partition_name} "  # noqa: S608
-                f"PARTITION OF agent_events "
-                f"FOR VALUES FROM ('{from_val}') TO ('{to_val}')"
-            )
-        )
-        await conn.execute(  # type: ignore[union-attr]
-            text(
-                f"CREATE INDEX IF NOT EXISTS idx_{partition_name}_ts "  # noqa: S608
-                f"ON {partition_name} (created_at, agent_name)"
-            )
-        )
-
 
 event_store = EventStore()
