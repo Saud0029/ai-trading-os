@@ -13,6 +13,7 @@ const SECTION_LABELS: Record<NavSection, string> = {
   strategies: 'Strategy Management',
   risk: 'Risk Monitor',
   portfolio: 'Portfolio Analytics',
+  backtests: 'Backtests',
   ai: 'AI & Agents',
   integrations: 'Integrations',
   infrastructure: 'System Infrastructure',

@@ -83,14 +83,29 @@ def run_single(
     tz = _parse_tz(config.timezone)
 
     total_bars = len(bars)
+    print(
+        f"[BACKTEST] run_single: entering bar loop"
+        f" strategy={strategy_name} total_bars={total_bars}",
+        flush=True,
+    )
     for bar_index, bar in enumerate(bars):
         if bar_index % 100 == 0:
+            # Mark-to-market: include open position value so progress reflects true equity
+            mark_eq = equity + (open_position.size * bar.close if open_position is not None else 0.0)
+            msg = (
+                f"[BACKTEST] Replay progress"
+                f" current_bar={bar_index}"
+                f" total_bars={total_bars}"
+                f" trades={len(trades)}"
+                f" equity={round(mark_eq, 2)}"
+            )
+            print(msg, flush=True)
             logger.info(
                 "[BACKTEST] Replay progress",
                 current_bar=bar_index,
                 total_bars=total_bars,
                 trades=len(trades),
-                equity=round(equity, 2),
+                equity=round(mark_eq, 2),
             )
             if progress_callback:
                 progress_callback(bar_index, total_bars)
@@ -156,7 +171,10 @@ def run_single(
             )
             proceeds = fill_price * size - commission
             pnl = proceeds - (open_position.fill_price * open_position.size + open_position.commission)
-            equity += (open_position.fill_price * open_position.size) + pnl
+            # Return exactly what the sale produced; entry cost was already deducted at buy time.
+            # Previous formula added entry_fill*size + pnl = proceeds - entry_commission,
+            # which double-charged the entry commission on every exit.
+            equity += proceeds
             trade = TradeRecord(
                 entry_time=open_position.entry_time,
                 exit_time=bar.open_time,
@@ -195,18 +213,28 @@ def run_single(
             if equity_curve:
                 equity_curve[-1] = EquityPoint(ts=bar.open_time, equity=mark_equity, drawdown_pct=dd_pct)
 
+    # Mark-to-market before forced close so the log reflects true portfolio value
+    final_mark_eq = equity + (open_position.size * bars[-1].close if open_position is not None and bars else 0.0)
+    print(
+        f"[BACKTEST] Replay complete"
+        f" total_bars={len(bars)}"
+        f" trades={len(trades)}"
+        f" final_equity={round(final_mark_eq, 2)}",
+        flush=True,
+    )
     logger.info(
         "[BACKTEST] Replay complete",
         total_bars=len(bars),
         trades=len(trades),
-        final_equity=round(equity, 2),
+        final_equity=round(final_mark_eq, 2),
     )
 
     # Close any open position at last bar price
     if open_position is not None and bars:
         last_bar = bars[-1]
         pnl = (last_bar.close - open_position.fill_price) * open_position.size - open_position.commission
-        equity += open_position.fill_price * open_position.size + pnl
+        # Return market value of the position; entry cost was already deducted at buy time.
+        equity += last_bar.close * open_position.size
         trades.append(TradeRecord(
             entry_time=open_position.entry_time,
             exit_time=last_bar.open_time,

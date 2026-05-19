@@ -3,6 +3,7 @@ import {
   BrainCircuit,
   Clock,
   Cpu,
+  FlaskConical,
   LayoutDashboard,
   Layers,
   Link2,
@@ -23,6 +24,7 @@ export type NavSection =
   | 'strategies'
   | 'risk'
   | 'portfolio'
+  | 'backtests'
   | 'infrastructure'
   | 'ai'
   | 'integrations'
@@ -41,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'strategies', label: 'Strategies', icon: Cpu, group: 'TRADING' },
   { id: 'risk', label: 'Risk Monitor', icon: Shield, group: 'RISK' },
   { id: 'portfolio', label: 'Portfolio', icon: PieChart, group: 'ANALYTICS' },
+  { id: 'backtests', label: 'Backtests', icon: FlaskConical, group: 'ANALYTICS' },
   { id: 'ai', label: 'AI & Agents', icon: BrainCircuit, group: 'AI' },
   { id: 'integrations', label: 'Integrations', icon: Link2, group: 'SYSTEM' },
   { id: 'infrastructure', label: 'Infrastructure', icon: Server, group: 'SYSTEM' },
@@ -114,7 +117,7 @@ export function Sidebar({ active, onNavigate, mode, wsConnected }: SidebarProps)
             {wsConnected ? 'Connected' : 'Disconnected'}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-slate-700 block">v9.0.0 · Phase 9</span>
+        <span className="font-mono text-[10px] text-slate-700 block">v10.0.0 · Phase 10</span>
       </div>
     </aside>
   )

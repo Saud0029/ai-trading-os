@@ -120,11 +120,10 @@ async def _run_single(run_id: str, config: BacktestConfig) -> None:
     bars = await fetch_bars(config.symbol, config.timeframe, config.start_date, config.end_date)
     logger.info("[BACKTEST] Bars fetched", run_id=run_id, bar_count=len(bars))
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
 
     def progress_cb(done: int, total: int) -> None:
-        loop.call_soon_threadsafe(
-            asyncio.ensure_future,
+        asyncio.run_coroutine_threadsafe(
             _publish_progress(
                 run_id,
                 done / total * 100 if total else 0,
@@ -133,12 +132,23 @@ async def _run_single(run_id: str, config: BacktestConfig) -> None:
                 strategy_name,
                 None,
             ),
+            loop,
         )
 
     logger.info("[BACKTEST] Starting replay engine", run_id=run_id, strategy=strategy_name, bar_count=len(bars))
-    result: EngineResult = await asyncio.to_thread(
-        run_single, bars, config, strategy_name, config.initial_capital, progress_cb
-    )
+    print(f"[BACKTEST] Starting replay engine strategy={strategy_name} bar_count={len(bars)}", flush=True)
+    try:
+        result: EngineResult = await asyncio.wait_for(
+            asyncio.to_thread(
+                run_single, bars, config, strategy_name, config.initial_capital, progress_cb
+            ),
+            timeout=60.0,
+        )
+    except asyncio.TimeoutError:
+        msg = "Replay engine exceeded 60-second timeout"
+        logger.error("[BACKTEST] %s", msg, run_id=run_id, strategy=strategy_name)
+        print(f"[BACKTEST] ERROR: {msg}", flush=True)
+        raise RuntimeError(msg)
     metrics = compute_metrics(result, config)
 
     await _save_completed(run_id, result, metrics)

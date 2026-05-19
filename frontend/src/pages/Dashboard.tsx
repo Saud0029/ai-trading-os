@@ -80,7 +80,11 @@ function trend(val: string | number | undefined): 'up' | 'down' | 'neutral' {
   return n > 0 ? 'up' : n < 0 ? 'down' : 'neutral'
 }
 
-export default function Dashboard() {
+interface DashboardProps {
+  onNavigatePage?: (page: 'backtests') => void
+}
+
+export default function Dashboard({ onNavigatePage }: DashboardProps = {}) {
   const [section, setSection] = useState<NavSection>('overview')
   const [portfolioWindow, setPortfolioWindow] = useState<TimeWindow>('all')
   const [analyticsWindow, setAnalyticsWindow] = useState<TimeWindow>('all')
@@ -129,7 +133,13 @@ export default function Dashboard() {
     <div className="flex h-screen bg-surface-950 overflow-hidden">
       <Sidebar
         active={section}
-        onNavigate={setSection}
+        onNavigate={(s) => {
+          if (s === 'backtests') {
+            onNavigatePage?.('backtests')
+          } else {
+            setSection(s)
+          }
+        }}
         mode={health?.mode}
         wsConnected={connected}
       />

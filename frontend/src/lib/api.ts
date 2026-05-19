@@ -471,6 +471,182 @@ export interface DetailedHealthResponse {
   checked_at: string
 }
 
+// ── Backtests ──────────────────────────────────────────────────────────────
+
+export type BacktestRunType = 'single' | 'portfolio' | 'sweep' | 'walk_forward'
+export type BacktestStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+
+export interface SweepConfig {
+  param_grid: Record<string, unknown[]>
+  max_concurrent?: number
+}
+
+export interface WalkForwardConfig {
+  window_count?: number
+  in_sample_ratio?: number
+  step_size_days?: number | null
+}
+
+export interface BacktestConfig {
+  symbol: string
+  timeframe: string
+  start_date: string
+  end_date: string
+  strategy?: string
+  strategies?: string[]
+  strategy_params?: Record<string, unknown>
+  run_name?: string
+  tags?: string[]
+  initial_capital?: number
+  capital_per_strategy?: Record<string, number>
+  ai_enabled?: boolean
+  commission_percent?: number
+  slippage_bps?: number
+  spread_bps?: number
+  partial_fill_enabled?: boolean
+  market_impact_enabled?: boolean
+  warmup_bars?: number
+  session_start?: string
+  session_end?: string
+  timezone?: string
+  random_seed?: number
+  priority?: number
+  max_runtime_minutes?: number
+  sweep_config?: SweepConfig
+  walk_forward_config?: WalkForwardConfig
+}
+
+export interface BacktestMetrics {
+  net_return_pct: number
+  sharpe_ratio: number
+  sortino_ratio: number
+  calmar_ratio: number
+  max_drawdown_pct: number
+  max_drawdown_duration_bars: number
+  win_rate_pct: number
+  profit_factor: number
+  total_trades: number
+  avg_trade: number
+  largest_win: number
+  largest_loss: number
+  recovery_factor: number
+  cagr: number | null
+  initial_capital: number
+  final_equity: number
+}
+
+export interface BacktestEquityPoint {
+  ts: string
+  equity: number
+  drawdown_pct: number
+}
+
+export interface BacktestTradeRecord {
+  entry_time: string
+  exit_time: string | null
+  symbol: string
+  side: string
+  fill_price: number
+  exit_price: number | null
+  size: number
+  pnl: number
+  commission: number
+  slippage_applied: number
+  is_winner: boolean
+}
+
+export interface BacktestRunSummary {
+  id: string
+  run_name: string | null
+  tags: string[]
+  run_type: BacktestRunType
+  status: BacktestStatus
+  strategy: string | null
+  net_return_pct: number | null
+  sharpe_ratio: number | null
+  win_rate_pct: number | null
+  max_drawdown_pct: number | null
+  created_at: string | null
+  started_at: string | null
+  completed_at: string | null
+}
+
+export interface BacktestRunDetail {
+  id: string
+  run_name: string | null
+  tags: string[]
+  run_type: BacktestRunType
+  status: BacktestStatus
+  config: BacktestConfig | null
+  run_version: string
+  metrics: BacktestMetrics | null
+  equity_curve: BacktestEquityPoint[]
+  sweep_results: Array<{ config: Record<string, unknown>; metrics: BacktestMetrics }> | null
+  walk_forward_windows: Array<{
+    window: number
+    in_sample_start: string
+    in_sample_end: string
+    out_sample_start: string
+    out_sample_end: string
+    in_sample_metrics: BacktestMetrics
+    out_of_sample_metrics: BacktestMetrics
+  }> | null
+  error: string | null
+  created_at: string | null
+  started_at: string | null
+  completed_at: string | null
+}
+
+export interface BacktestMetricDelta {
+  metric: string
+  value_a: number | null
+  value_b: number | null
+  delta: number | null
+  winner: 'a' | 'b' | 'tie' | null
+  lower_is_better: boolean
+}
+
+export interface BacktestComparisonResult {
+  run_id_a: string
+  run_id_b: string
+  deltas: BacktestMetricDelta[]
+  equity_curve_a: BacktestEquityPoint[]
+  equity_curve_b: BacktestEquityPoint[]
+  drawdown_curve_a: Array<{ ts: string; drawdown_pct: number }>
+  drawdown_curve_b: Array<{ ts: string; drawdown_pct: number }>
+  config_diff: Record<string, { a: unknown; b: unknown }>
+}
+
+export interface OHLCVStatusResponse {
+  symbol: string
+  timeframe: string
+  start: string
+  end: string
+  total_bars: number
+  gaps: Array<{ start: string; end: string }>
+  has_full_coverage: boolean
+  coverage_pct: number
+}
+
+export interface BacktestRunFilters {
+  run_type?: BacktestRunType
+  strategy?: string
+  tags?: string
+  sort_by?: string
+  sort_dir?: 'asc' | 'desc'
+  limit?: number
+  offset?: number
+}
+
+export interface BacktestTradeFilters {
+  side?: 'long' | 'short'
+  outcome?: 'win' | 'loss'
+  sort_by?: string
+  sort_dir?: 'asc' | 'desc'
+  limit?: number
+  offset?: number
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
 
@@ -590,5 +766,73 @@ export const api = {
       if (params?.level) q.set('level', params.level)
       return request<LogsResponse>(`/ops/logs?${q}`)
     },
+  },
+
+  backtest: {
+    createRun: (config: BacktestConfig) =>
+      request<{ run_id: string }>('/backtest/runs', {
+        method: 'POST',
+        body: JSON.stringify(config),
+      }),
+
+    listRuns: (filters?: BacktestRunFilters) => {
+      const q = new URLSearchParams()
+      if (filters?.run_type) q.set('run_type', filters.run_type)
+      if (filters?.strategy) q.set('strategy', filters.strategy)
+      if (filters?.tags) q.set('tags', filters.tags)
+      if (filters?.sort_by) q.set('sort_by', filters.sort_by)
+      if (filters?.sort_dir) q.set('sort_dir', filters.sort_dir)
+      if (filters?.limit != null) q.set('limit', String(filters.limit))
+      if (filters?.offset != null) q.set('offset', String(filters.offset))
+      return request<BacktestRunSummary[]>(`/backtest/runs?${q}`)
+    },
+
+    getRun: (id: string) =>
+      request<BacktestRunDetail>(`/backtest/runs/${id}`),
+
+    getTrades: (id: string, filters?: BacktestTradeFilters) => {
+      const q = new URLSearchParams()
+      if (filters?.side) q.set('side', filters.side)
+      if (filters?.outcome) q.set('outcome', filters.outcome)
+      if (filters?.sort_by) q.set('sort_by', filters.sort_by)
+      if (filters?.sort_dir) q.set('sort_dir', filters.sort_dir)
+      if (filters?.limit != null) q.set('limit', String(filters.limit))
+      if (filters?.offset != null) q.set('offset', String(filters.offset))
+      return request<BacktestTradeRecord[]>(`/backtest/runs/${id}/trades?${q}`)
+    },
+
+    cancelRun: (id: string) =>
+      request<{ run_id: string; cancelled: boolean }>(
+        `/backtest/runs/${id}/cancel`,
+        { method: 'POST' },
+      ),
+
+    deleteRun: (id: string) =>
+      request<void>(`/backtest/runs/${id}`, { method: 'DELETE' }),
+
+    compare: (runIdA: string, runIdB: string) =>
+      request<BacktestComparisonResult>('/backtest/compare', {
+        method: 'POST',
+        body: JSON.stringify({ run_id_a: runIdA, run_id_b: runIdB }),
+      }),
+
+    ohlcvStatus: (
+      symbol: string,
+      timeframe: string,
+      start: string,
+      end: string,
+    ) => {
+      const q = new URLSearchParams({ symbol, timeframe, start, end })
+      return request<OHLCVStatusResponse>(`/backtest/ohlcv/status?${q}`)
+    },
+
+    ohlcvSeed: (symbol: string, timeframe: string, start: string, end: string) =>
+      request<{ symbol: string; timeframe: string; bars_written: number }>(
+        '/backtest/ohlcv/seed',
+        {
+          method: 'POST',
+          body: JSON.stringify({ symbol, timeframe, start, end }),
+        },
+      ),
   },
 }
